@@ -1,6 +1,6 @@
-# Deploying ironbank
+# Deploying tallybound
 
-This guide tells you how to run ironbank on your server. It also tells you how to update ironbank and how to move it.
+This guide tells you how to run tallybound on your server. It also tells you how to update tallybound and how to move it.
 The [README](./README.md#settings) has the full list of settings. [RELEASING.md](./RELEASING.md) tells maintainers how
 they make a release.
 
@@ -19,7 +19,7 @@ they make a release.
 ## What you need
 
 - A Linux machine (amd64 or arm64) that has Docker and Compose v2. No other software is installed on the host.
-- A name for the server, for example `ironbank.example.com`, and HTTPS for that name. HTTPS is necessary for passkeys,
+- A name for the server, for example `tallybound.example.com`, and HTTPS for that name. HTTPS is necessary for passkeys,
   the offline app, push notifications and the storage of the app on each device. HTTP (not HTTPS) operates only on
   `localhost`.
 - For backups: a second disk, or an S3-compatible bucket.
@@ -31,27 +31,27 @@ default. Thus, you can omit the settings that are not necessary for you.
 
 | What | Setting | Default |
 | --- | --- | --- |
-| The address that persons use | `IRONBANK_URL` | `http://localhost:3000` |
+| The address that persons use | `TALLYBOUND_URL` | `http://localhost:3000` |
 | The port that the reverse proxy connects to | `PORT` | `3000` |
-| The host address that the port listens on | `IRONBANK_BIND_ADDRESS` | `127.0.0.1` |
-| The database and the keys | `IRONBANK_DATA_PATH` | the Docker volume `ironbank_data` |
-| The continuous backup copy | `IRONBANK_BACKUP_DIR` or `LITESTREAM_REPLICA_URL` | `./backups` |
-| The release to run | `IRONBANK_VERSION` | `latest` |
+| The host address that the port listens on | `TALLYBOUND_BIND_ADDRESS` | `127.0.0.1` |
+| The database and the keys | `TALLYBOUND_DATA_PATH` | the Docker volume `tallybound_data` |
+| The continuous backup copy | `TALLYBOUND_BACKUP_DIR` or `LITESTREAM_REPLICA_URL` | `./backups` |
+| The release to run | `TALLYBOUND_VERSION` | `latest` |
 | The contact for push services | `VAPID_SUBJECT` | the server's URL |
 
 Some notes:
 
-- **`IRONBANK_BIND_ADDRESS`:** if the reverse proxy is on the same machine, keep `127.0.0.1`. Then only that machine
+- **`TALLYBOUND_BIND_ADDRESS`:** if the reverse proxy is on the same machine, keep `127.0.0.1`. Then only that machine
   can connect to the app. Set an address of the machine only if the proxy is on a different machine. Do this only on a
   network that you trust, because the app trusts the "this was HTTPS" header of the proxy. For more information, see
-  `IRONBANK_TRUSTED_PROXIES` in the [README](./README.md#settings).
-- **`IRONBANK_DATA_PATH`:** to keep the data on a disk that you select, give an absolute path to a host folder, for
-  example `/srv/ironbank/data`. The app runs as user 65532. Thus, that user must own the folder:
-  `sudo mkdir -p /srv/ironbank/data && sudo chown 65532:65532 /srv/ironbank/data`. If the Docker volume has data,
+  `TALLYBOUND_TRUSTED_PROXIES` in the [README](./README.md#settings).
+- **`TALLYBOUND_DATA_PATH`:** to keep the data on a disk that you select, give an absolute path to a host folder, for
+  example `/srv/tallybound/data`. The app runs as user 65532. Thus, that user must own the folder:
+  `sudo mkdir -p /srv/tallybound/data && sudo chown 65532:65532 /srv/tallybound/data`. If the Docker volume has data,
   move the data first ([Move the data to a host folder](#move-the-data-to-a-host-folder)).
-- **Backups:** put `IRONBANK_BACKUP_DIR` on a disk that is different from the disk of the data, or set a bucket. User
+- **Backups:** put `TALLYBOUND_BACKUP_DIR` on a disk that is different from the disk of the data, or set a bucket. User
   65532 must also own the backup folder. The [README](./README.md#backups) gives more information.
-- **`IRONBANK_VERSION`:** to stay on one release, set a version, for example `1.2.0`. If you use `latest`, each pull
+- **`TALLYBOUND_VERSION`:** to stay on one release, set a version, for example `1.2.0`. If you use `latest`, each pull
   downloads the newest release.
 - **`VAPID_SUBJECT`:** if the server has no public HTTPS name, set this setting. Examples are a `.local` name, or a
   name that only your home network knows. Use `mailto:` and an address at a real domain. If you do not do this, Apple's
@@ -60,13 +60,13 @@ Some notes:
 ## First start
 
 ```sh
-mkdir ironbank && cd ironbank
+mkdir tallybound && cd tallybound
 curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/main/compose.yaml
 cat > .env <<'END'
-IRONBANK_URL=https://ironbank.example.com
-IRONBANK_VERSION=1.2.0
-IRONBANK_DATA_PATH=/srv/ironbank/data
-IRONBANK_BACKUP_DIR=/mnt/other-disk/ironbank
+TALLYBOUND_URL=https://tallybound.example.com
+TALLYBOUND_VERSION=1.2.0
+TALLYBOUND_DATA_PATH=/srv/tallybound/data
+TALLYBOUND_BACKUP_DIR=/mnt/other-disk/tallybound
 END
 docker compose up -d
 ```
@@ -77,7 +77,7 @@ docker compose up -d
   the data. The backup does not include the keys. Thus, keep one copy of that folder in a safe place. If you lose the
   keys, all persons must sign in again and start notifications again. But they keep all their data.
 - The first person who opens the app makes the first account. Open the app yourself immediately after it starts. After
-  that, `IRONBANK_ALLOW_SIGNUPS` controls who can sign up.
+  that, `TALLYBOUND_ALLOW_SIGNUPS` controls who can sign up.
 
 ## Put HTTPS in front
 
@@ -85,7 +85,7 @@ Put a reverse proxy in front of the app. Point the proxy at `127.0.0.1:3000` (or
 [README](./README.md#serving-over-https) gives an example for Caddy and for Tailscale. In the proxy, set the maximum
 request size to approximately 210 MB. With this limit, the proxy refuses an upload that is too large.
 
-Passkeys operate only with the name in `IRONBANK_URL`. If you change the name, each person must add their passkeys
+Passkeys operate only with the name in `TALLYBOUND_URL`. If you change the name, each person must add their passkeys
 again.
 
 ## Check that it works
@@ -110,9 +110,9 @@ To make sure that the image is the published image, see
 2. For a major version, first stop the app. Then keep a copy of the data:
    ```sh
    docker compose stop
-   sudo cp -a /srv/ironbank/data /srv/ironbank/data-before-2.0.0
+   sudo cp -a /srv/tallybound/data /srv/tallybound/data-before-2.0.0
    ```
-3. Set the new version in `.env` (`IRONBANK_VERSION=1.3.0`), or keep `latest`.
+3. Set the new version in `.env` (`TALLYBOUND_VERSION=1.3.0`), or keep `latest`.
 4. Download the new image. Then start it:
    ```sh
    docker compose pull
@@ -128,14 +128,14 @@ moves to the new version, it compares the version with the list of published rel
 
 Changes to the database go only forward. An older release can fail on a database that a newer release changed.
 
-- **If the new release did not change the database:** set the older version in `IRONBANK_VERSION`. Then run
+- **If the new release did not change the database:** set the older version in `TALLYBOUND_VERSION`. Then run
   `docker compose up -d`.
 - **If it did:** stop the app. Put back the copy from step 2 of [Update](#update-to-a-new-release). Set the older
   version. Then start the app. The changes that persons made after the update are not in that copy.
 
 ## Move the data to a host folder
 
-To move the data from the default Docker volume to `IRONBANK_DATA_PATH`, do these steps:
+To move the data from the default Docker volume to `TALLYBOUND_DATA_PATH`, do these steps:
 
 1. Make the folder. Then give it to user 65532 (see [Choose where things go](#choose-where-things-go)).
 2. Stop the app. This prevents changes to the database during the copy:
@@ -144,12 +144,12 @@ To move the data from the default Docker volume to `IRONBANK_DATA_PATH`, do thes
    ```
 3. Copy the data. The image has no shell. Thus, the copy uses Python:
    ```sh
-   docker compose run --rm --no-deps -v /srv/ironbank/data:/to web \
+   docker compose run --rm --no-deps -v /srv/tallybound/data:/to web \
      python3 -c "import shutil; shutil.copytree('/data', '/to', dirs_exist_ok=True)"
    ```
-4. Set `IRONBANK_DATA_PATH=/srv/ironbank/data` in `.env`. Then start the app: `docker compose up -d`.
+4. Set `TALLYBOUND_DATA_PATH=/srv/tallybound/data` in `.env`. Then start the app: `docker compose up -d`.
 5. Do the checks in [Check that it works](#check-that-it-works). When all is correct, you can remove the old Docker
-   volume: `docker volume rm ironbank_data`.
+   volume: `docker volume rm tallybound_data`.
 
 ## Move to a new machine
 
@@ -157,7 +157,7 @@ To move the data from the default Docker volume to `IRONBANK_DATA_PATH`, do thes
 2. Copy `compose.yaml`, `.env` and the data folder to the new machine. Make sure that user 65532 continues to own the
    folder, for example with `sudo rsync -a`. If the data is in the Docker volume, first move it to a host folder.
 3. On the new machine, start the app: `docker compose up -d`.
-4. Point the name in `IRONBANK_URL` at the new machine. Keep the same name. If you change the name, persons cannot use
+4. Point the name in `TALLYBOUND_URL` at the new machine. Keep the same name. If you change the name, persons cannot use
    their passkeys.
 
 If you do not have a copy of the data folder, restore the data from the backup. The restore puts back the database, but
@@ -169,7 +169,7 @@ keep one copy of the `secrets` folder in a safe place, apart from the backup.
    the restore makes a new secret key if it finds none.
 2. Restore the database, then make sure that the report shows your users and workspaces:
    ```sh
-   docker compose run --rm --no-deps web python3 -m ironbank.serve restore
+   docker compose run --rm --no-deps web python3 -m tallybound.serve restore
    docker compose run --rm --no-deps web python3 manage.py server_report
    ```
 3. If the report shows your data, start the app: `docker compose up -d`.

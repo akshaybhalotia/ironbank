@@ -2304,7 +2304,7 @@ export class Engine {
    * @param password - The password.
    * @returns The auth key, the password key, and the challenge of the server
    *   (or null).
-   * @throws Error if the server asks for password settings that ironbank does
+   * @throws Error if the server asks for password settings that tallybound does
    *   not permit.
    * @throws ApiError if the device is offline or the server gives an error.
    * @throws Malformed if the answer of the server has a field of the wrong
@@ -2331,7 +2331,7 @@ export class Engine {
     };
     if (salt.length !== 16 || !within('opslimit') || !within('memlimit')) {
       throw new Error(
-        'the server asked for password settings that ironbank does not allow. Possibly, a person tampered with the server'
+        'the server asked for password settings that tallybound does not allow. Possibly, a person tampered with the server'
       );
     }
     const [authKey, passwordKey] = wire.splitPassword(
@@ -2356,7 +2356,7 @@ export class Engine {
    *
    * @param o - The username, the password and the name of the device.
    * @returns The status after the sign-in: ready or locked.
-   * @throws Error if the server asks for password settings that ironbank does
+   * @throws Error if the server asks for password settings that tallybound does
    *   not permit, or if the keys of the account do not match.
    * @throws ApiError if the server refuses the sign-in.
    * @throws Malformed if a value from the server has an incorrect type.
@@ -3944,7 +3944,7 @@ export class Engine {
         ref: wire.hex(x.entity),
       });
       return {
-        title: readers.opt(readers.str)(ws.record()?.name) ?? 'ironbank',
+        title: readers.opt(readers.str)(ws.record()?.name) ?? 'tallybound',
         body: r.text,
       };
     }
@@ -3969,7 +3969,7 @@ export class Engine {
       const maker = owner
         ? `${alertName(ws.entity('profile', wire.fromHex(owner))?.fields.name)}'s device`
         : null;
-      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'ironbank';
+      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'tallybound';
       return {
         title: name,
         body: snapshotText(
@@ -3994,9 +3994,9 @@ export class Engine {
     const e = did ? ws.entity(x.type, x.entity) : null;
     const body =
       (e && this.alertText(ws, x.type, did!, e.fields, by)) ??
-      `${by} ${did === 'create' ? 'added' : did === 'delete' ? 'deleted' : did === 'restore' ? 'restored' : did ? 'changed' : 'made a change to'} an entry with one of your accounts. Open ironbank to see which.`;
+      `${by} ${did === 'create' ? 'added' : did === 'delete' ? 'deleted' : did === 'restore' ? 'restored' : did ? 'changed' : 'made a change to'} an entry with one of your accounts. Open tallybound to see which.`;
     return {
-      title: readers.opt(readers.str)(ws.record()?.name) ?? 'ironbank',
+      title: readers.opt(readers.str)(ws.record()?.name) ?? 'tallybound',
       body,
     };
   }
@@ -5690,10 +5690,10 @@ export class Engine {
     );
     await this.call(() =>
       this.api.upload(`workspaces/${uuid(ws.id)}/snapshots`, sealed, {
-        'X-Ironbank-Seq': String(seq),
-        'X-Ironbank-Epoch': String(epoch),
-        'X-Ironbank-Device': uuid(me.deviceId),
-        'X-Ironbank-Signature': wire.b64e(signature),
+        'X-Tallybound-Seq': String(seq),
+        'X-Tallybound-Epoch': String(epoch),
+        'X-Tallybound-Device': uuid(me.deviceId),
+        'X-Tallybound-Signature': wire.b64e(signature),
       })
     );
     this.db.exec({
@@ -13064,7 +13064,7 @@ export class Engine {
       }));
     const w = ws.record();
     return {
-      ironbank: 1,
+      tallybound: 1,
       rules: RULES_VERSION,
       made: today,
       workspace: {

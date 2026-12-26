@@ -20,7 +20,7 @@ from django.conf import settings
 from django.db import transaction
 
 log = logging.getLogger(__name__)
-CHANNEL = "ironbank:user:{}"
+CHANNEL = "tallybound:user:{}"
 HEARTBEAT_SECONDS = 25
 # For each process: one connection pool for all the messages that it
 # publishes.

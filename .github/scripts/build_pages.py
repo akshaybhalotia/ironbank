@@ -67,7 +67,7 @@ def build(source: Path, out: Path, version: str, base: str, site: str) -> None:
     :param site: The origin of the site, for example ``https://owner.github.io``.
     """
     args = {
-        "IRONBANK_VERSION": version,
+        "TALLYBOUND_VERSION": version,
         "DOCS_BASE": f"{base}{version}/",
         "DOCS_SITE": site,
         "DOCS_VERSIONS": f"{base}versions.json",
@@ -153,10 +153,10 @@ def main() -> None:
     start = f"{base}{latest or 'next'}/"
     (a.out / "index.html").write_text(
         '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n'
-        "<title>ironbank user guide</title>\n"
+        "<title>tallybound user guide</title>\n"
         f'<meta http-equiv="refresh" content="0; url={start}">\n'
         f'<link rel="canonical" href="{site}{start}"></head>\n'
-        f'<body><p><a href="{start}">The ironbank user guide</a></p></body></html>\n'
+        f'<body><p><a href="{start}">The tallybound user guide</a></p></body></html>\n'
     )
     shutil.copy(a.out / "next" / "404.html", a.out / "404.html")
     (a.out / ".nojekyll").write_text("")

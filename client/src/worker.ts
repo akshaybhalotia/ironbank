@@ -256,7 +256,7 @@ type Reply = {
 };
 
 const tab = crypto.randomUUID();
-const channel = new BroadcastChannel('ironbank');
+const channel = new BroadcastChannel('tallybound');
 let engine: Engine | null = null;
 let leader: string | null = null; // the ID of a different tab, while it leads
 let visible = false;
@@ -291,7 +291,7 @@ function resendUnanswered(): void {
         id: c.id,
         error: {
           message:
-            'Another ironbank tab closed before this finished. Check, then try again.',
+            'Another tallybound tab closed before this finished. Check, then try again.',
           code: 'try_again',
         },
       });
@@ -401,7 +401,7 @@ async function keepLive(c: AbortController): Promise<void> {
 
 // --- The leader ---
 
-void navigator.locks.request('ironbank-leader', async () => {
+void navigator.locks.request('tallybound-leader', async () => {
   // These modules load only when this tab leads. A tab that follows never
   // starts libsodium or SQLite.
   const [{Api}, {Engine}, {openStorage}] = await Promise.all([

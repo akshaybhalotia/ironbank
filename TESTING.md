@@ -1,6 +1,6 @@
-# Tests of ironbank
+# Tests of tallybound
 
-This guide tells you how to do the tests of ironbank. It gives the types of tests, the commands that run them, and the
+This guide tells you how to do the tests of tallybound. It gives the types of tests, the commands that run them, and the
 checks that CI does. It also tells you how to test the app on a real iPhone, and which checks you must do by hand.
 
 ## Table of Contents
@@ -110,7 +110,7 @@ bin/test push.tests.SomeTests.test_name   # one test case
 
 1. It reads the Valkey image from `compose.yaml`. Thus, the tests use the same image as the stack.
 2. It makes a Docker network for this run. It starts Valkey on this network, with a limit on CPU and memory.
-3. It gives the address of Valkey to the tests in `IRONBANK_TEST_REDIS_URL`. Thus, the test of the live stream with
+3. It gives the address of Valkey to the tests in `TALLYBOUND_TEST_REDIS_URL`. Thus, the test of the live stream with
    Valkey runs each time.
 4. At the end, it removes Valkey and the network. It also does this if the tests fail or if you stop them.
 
@@ -232,7 +232,7 @@ Before a run, unlock the phone. Then put Safari in front. Set Auto-Lock to off u
   In each test, the first person is Safari on the phone. All other persons are Playwright's WebKit on the Mac.
 - **A new origin:** `bin/device` starts a new server for each run, with no data. But Safari keeps the data of each
   origin, and a tab from an earlier build can hold the lock of the app. If the app waits at its logo, close the
-  ironbank tabs in Safari. As an alternative, set `IRONBANK_DEVICE_PORT` to a different port. A new port is a new
+  tallybound tabs in Safari. As an alternative, set `TALLYBOUND_DEVICE_PORT` to a different port. A new port is a new
   origin, with no kept data.
 
 To add a one-off check, add a module to `client/device/` that exports `run`. Then add the module to the entry points
@@ -275,7 +275,7 @@ Inspector. The tester does only the steps that the driver cannot do.
 
 1. Open the test server in Safari.
 2. Tap Share. Then tap **Add to Home Screen**.
-3. Open ironbank from the Home Screen. Then sign up as the first person.
+3. Open tallybound from the Home Screen. Then sign up as the first person.
 4. In a Safari tab, sign up as the second person.
 
 A web app on the Home Screen and Safari do not use the same storage. Thus, one phone can have two persons: one in the
@@ -306,7 +306,7 @@ The test server of `bin/device` has no Celery beat. Thus, it sends the reminders
 example:
 
 ```sh
-docker exec ironbank-device-server python3 manage.py shell -c "from push import tasks; tasks.send_due_reminders()"
+docker exec tallybound-device-server python3 manage.py shell -c "from push import tasks; tasks.send_due_reminders()"
 ```
 
 With this procedure, you can control the time of the alert:
@@ -318,7 +318,7 @@ With this procedure, you can control the time of the alert:
 ### What the alerts show
 
 - **Join and membership alerts** show text that does not change. A key is not necessary for these alerts.
-- **A sealed alert** shows its decrypted text only if an ironbank window is open to read it. The service worker holds
+- **A sealed alert** shows its decrypted text only if a tallybound window is open to read it. The service worker holds
   no keys. Thus, it tells an open window to decrypt the alert.
 - **If no window is open,** a sealed alert shows the general "news" text. This is the design, not an error.
 - **An alert that the server sends again** shows the general text. The replay guard refuses an alert that the

@@ -1,6 +1,6 @@
 # Changes to data and formats
 
-This page tells how to change the data that ironbank keeps and the formats that it sends. Each change on this page can break the data of persons, or make devices give different results. Thus each procedure tells which tests and which docs must change together.
+This page tells how to change the data that tallybound keeps and the formats that it sends. Each change on this page can break the data of persons, or make devices give different results. Thus each procedure tells which tests and which docs must change together.
 
 - [Before each change](#before-each-change)
 - [Server models](#server-models)
@@ -24,12 +24,12 @@ Read these sections first. They give the rules that this page applies:
 | A table on the device | `client/src/storage.ts` | A new step at the end of `DEVICE_SCHEMA` or `WORKSPACE_SCHEMA` | No |
 | A content rule | `client/src/content.ts` | `RULES_VERSION` and `MAX_RULES_VERSION` | No (only devices examine content) |
 | A control rule or a scope | `server/workspaces/projection.py` and `client/src/rules.ts` | Possibly `RULES_VERSION`, if a preset role changes | `spec/vectors/rules-v1.json` |
-| The wire format | `server/ironbank/wire.py`, `client/src/wire.ts`, `client/src/formats.ts` | A new label (`/v2`) | `spec/vectors/wire-v1.json` |
+| The wire format | `server/tallybound/wire.py`, `client/src/wire.ts`, `client/src/formats.ts` | A new label (`/v2`) | `spec/vectors/wire-v1.json` |
 | The console tables | `client/src/exports.ts` (`SCHEMA`) | `SCHEMA_VERSION` for a rename or a removal | No |
 
 ## Server models
 
-The models are in `server/accounts/models.py`, `server/push/models.py` and `server/workspaces/models.py`. Each app keeps its migrations in `server/<app>/migrations/`. `python3 -m ironbank.serve` (`server/ironbank/serve.py`, function `serve`) runs `migrate` each time that the server starts. Thus, a server owner does no step for a migration. `/api/v1/status` shows the last migration of each app ([README.md, "What the server runs"](../../README.md#what-the-server-runs)).
+The models are in `server/accounts/models.py`, `server/push/models.py` and `server/workspaces/models.py`. Each app keeps its migrations in `server/<app>/migrations/`. `python3 -m tallybound.serve` (`server/tallybound/serve.py`, function `serve`) runs `migrate` each time that the server starts. Thus, a server owner does no step for a migration. `/api/v1/status` shows the last migration of each app ([README.md, "What the server runs"](../../README.md#what-the-server-runs)).
 
 Migrations go only forward. A server owner who goes back to an earlier release must put back a copy of the data ([DEPLOYING.md, "Go back to an older release"](../../DEPLOYING.md#go-back-to-an-older-release)).
 
@@ -119,7 +119,7 @@ The server reads `rules` from the envelope in `_check_rules_version` (`server/wo
 
 **Steps:**
 1. Increase `RULES_VERSION` in `client/src/content.ts` by one.
-2. Set `MAX_RULES_VERSION` in `server/ironbank/settings.py` to the same number.
+2. Set `MAX_RULES_VERSION` in `server/tallybound/settings.py` to the same number.
 3. Put the new rule behind the new version. For a new type or field, set `since` to the new version.
 4. For a new condition, write `if (rules >= <version> && …)`. Commit 68054e7 is an example: `last_day` from version 27.
 5. Do not change what an earlier version accepts or refuses. Changes in the log keep their verdict.
@@ -138,7 +138,7 @@ The server reads `rules` from the envelope in `_check_rules_version` (`server/wo
 - **The engine tests show `rules_too_new`:** the server does not know the version of the app. Do step 2.
 - **A test of an earlier version fails:** the new rule is not behind the version. Add the `rules >= <version>` condition.
 
-**Increase the minimum only for a cause.** `MIN_RULES_VERSION` stops older apps from writing. They can continue to read. Increase it only when older apps must not write, for example after a security problem in a rule. It is not a setting for server owners: change it in `server/ironbank/settings.py`. `test_too_old_rules_version_refused` tests the refusal.
+**Increase the minimum only for a cause.** `MIN_RULES_VERSION` stops older apps from writing. They can continue to read. Increase it only when older apps must not write, for example after a security problem in a rule. It is not a setting for server owners: change it in `server/tallybound/settings.py`. `test_too_old_rules_version_refused` tests the refusal.
 
 ## The control rules
 
@@ -176,8 +176,8 @@ The rule vectors in `spec/vectors/rules-v1.json` pin the two files. `server/tool
 ## The wire format
 
 The wire format is the bytes that go between the devices and the server, and the bytes that a signature covers ([protocol.md, "Building blocks"](../../protocol.md#building-blocks) and ["Byte layouts"](../../protocol.md#byte-layouts)). The formats that only devices read are in [protocol.md, "Formats only devices read"](../../protocol.md#formats-only-devices-read).
-- **The server and the devices:** `server/ironbank/wire.py` and `client/src/wire.ts`. Each signature and MAC starts with a label, for example `ironbank/change/v1`.
-- **Only the devices:** `client/src/formats.ts`. Each box has a label with a version in its associated data, for example `ironbank/key-bundle/v1`.
+- **The server and the devices:** `server/tallybound/wire.py` and `client/src/wire.ts`. Each signature and MAC starts with a label, for example `tallybound/change/v1`.
+- **Only the devices:** `client/src/formats.ts`. Each box has a label with a version in its associated data, for example `tallybound/key-bundle/v1`.
 
 The wire vectors in `spec/vectors/wire-v1.json` pin these bytes. `server/tools/make_vectors.py` writes them. Its function `client_formats` writes the formats of `formats.ts` with different Python code. A change to this file is a protocol change.
 
@@ -192,12 +192,12 @@ The wire vectors in `spec/vectors/wire-v1.json` pin these bytes. `server/tools/m
 - Do not change the bytes of a format that has data. Make a new format with a new label (`/v2`), and keep the code that reads `/v1`.
 
 **Steps:**
-1. Change `server/ironbank/wire.py`, if the server reads or makes the bytes.
+1. Change `server/tallybound/wire.py`, if the server reads or makes the bytes.
 2. Make the same change in `client/src/wire.ts`, or in `client/src/formats.ts` for a format that only devices read.
 3. Change `server/tools/make_vectors.py` to write the new vectors. For a format of `formats.ts`, change `client_formats`.
 4. Write the vectors again: `bin/run python3 -m tools.make_vectors`.
 5. Read the diff of `spec/vectors/wire-v1.json`. The sealed box is random, so its value is different after each run. All other values must change only for your format.
-6. Run `bin/test` (`ironbank/tests/test_wire.py`) and `bin/npm test` (`test/wire.test.ts`, `test/formats.test.ts`).
+6. Run `bin/test` (`tallybound/tests/test_wire.py`) and `bin/npm test` (`test/wire.test.ts`, `test/formats.test.ts`).
 7. Change the table in protocol.md, "Byte layouts" or "Formats only devices read".
 8. Run `bin/e2e`.
 

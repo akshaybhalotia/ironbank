@@ -15,17 +15,17 @@ from nacl import hashlib as nacl_hashlib
 from nacl import signing
 from nacl.pwhash import argon2id
 
-CHANGE_LABEL = b"ironbank/change/v1"
-CONTROL_LABEL = b"ironbank/control/v1"
-CONTROL_HASH_LABEL = b"ironbank/control-hash/v1"
-INVITE_KEY_LABEL = b"ironbank/invite-key/v1"
-JOIN_LABEL = b"ironbank/join/v1"
-PAIRING_KEY_LABEL = b"ironbank/pairing-key/v1"
-PAIRING_MAC_LABEL = b"ironbank/pairing/v1"
-REPLACE_KEYS_LABEL = b"ironbank/replace-keys/v1"
-SNAPSHOT_LABEL = b"ironbank/snapshot/v1"
-SIGNIN_DEVICE_LABEL = b"ironbank/signin-device/v1"
-KEY_COMMITMENT_LABEL = b"ironbank/key-commitment/v1"
+CHANGE_LABEL = b"tallybound/change/v1"
+CONTROL_LABEL = b"tallybound/control/v1"
+CONTROL_HASH_LABEL = b"tallybound/control-hash/v1"
+INVITE_KEY_LABEL = b"tallybound/invite-key/v1"
+JOIN_LABEL = b"tallybound/join/v1"
+PAIRING_KEY_LABEL = b"tallybound/pairing-key/v1"
+PAIRING_MAC_LABEL = b"tallybound/pairing/v1"
+REPLACE_KEYS_LABEL = b"tallybound/replace-keys/v1"
+SNAPSHOT_LABEL = b"tallybound/snapshot/v1"
+SIGNIN_DEVICE_LABEL = b"tallybound/signin-device/v1"
+KEY_COMMITMENT_LABEL = b"tallybound/key-commitment/v1"
 
 
 class WireError(ValueError):
@@ -257,7 +257,7 @@ def recovery_key(code: str) -> bytes:
     :param code: The recovery code, as text.
     :returns: The key, 32 bytes.
     """
-    master = blake2b(b"ironbank/recovery/v1" + recovery_code_bytes(code))
+    master = blake2b(b"tallybound/recovery/v1" + recovery_code_bytes(code))
     return kdf_derive(master, 1, b"ib_recov")
 
 

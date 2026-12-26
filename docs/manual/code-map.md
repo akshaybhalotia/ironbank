@@ -1,6 +1,6 @@
 # The map of the code
 
-This page tells which folder and which module holds each part of ironbank. Each source file starts with a comment that tells what it holds ([STYLE.md, "Doc comments"](../../STYLE.md#doc-comments)). Read that comment first when you open a file. [How data moves](data-flow.md) tells how the parts work together.
+This page tells which folder and which module holds each part of tallybound. Each source file starts with a comment that tells what it holds ([STYLE.md, "Doc comments"](../../STYLE.md#doc-comments)). Read that comment first when you open a file. [How data moves](data-flow.md) tells how the parts work together.
 
 - [The top level](#the-top-level)
 - [The server](#the-server)
@@ -34,7 +34,7 @@ This page tells which folder and which module holds each part of ironbank. Each 
 
 The server is one Django project with three Django apps. It never sees the content of a workspace. It keeps the log, the keys that devices sealed, and the metadata that [protocol.md, "What the server admin can still see and do"](../../protocol.md#what-the-server-admin-can-still-see-and-do) lists.
 
-### `server/ironbank/`: the project
+### `server/tallybound/`: the project
 
 | Module | What it holds |
 | --- | --- |
@@ -99,7 +99,7 @@ The app is in `client/`. `client/build.ts` builds it into `client/dist/`, and th
 | Module | Where it runs | What it holds |
 | --- | --- | --- |
 | `src/main.ts` | The page | The start point. It loads the custom elements and `<ib-app>` |
-| `src/ironbank.ts` | The page | The `ironbank` object. Each call goes to the database worker of the tab |
+| `src/tallybound.ts` | The page | The `tallybound` object. Each call goes to the database worker of the tab |
 | `src/worker.ts` | The database worker | One worker for each tab. One tab has a Web Lock, and its worker does the work for all tabs. `CALLS` lists the methods of the engine that a page can use |
 | `src/engine.ts` | The database worker, and Node in the tests | The engine: all the work of the app except the screens. It is one class, `Engine`, in sections. Each section starts with a comment line `// --- <topic> ---` |
 | `src/sw.ts` | The service worker | The offline copy of the app files, the check of each file against its hash, the move to a new version, and the push notifications |
@@ -110,7 +110,7 @@ The app is in `client/`. `client/build.ts` builds it into `client/dist/`, and th
 | Module | What it holds |
 | --- | --- |
 | `src/api.ts` | The client of the server: JSON over fetch, uploads, downloads and the stream of events |
-| `src/wire.ts` | The wire format, as `server/ironbank/wire.py` has it. libsodium comes from here |
+| `src/wire.ts` | The wire format, as `server/tallybound/wire.py` has it. libsodium comes from here |
 | `src/formats.ts` | The formats that only devices read: boxes, key bundles, links and derived IDs |
 | `src/rules.ts` | The control rules and rules 1 to 3, a port of `server/workspaces/projection.py` |
 | `src/content.ts` | The content rules (rule 4) and `RULES_VERSION` |
@@ -130,7 +130,7 @@ These modules have no side effects. The engine reads the data and gives plain va
 | `src/money.ts` | The formats of amounts and currencies |
 | `src/months.ts` | The months of a workspace and the month's day |
 | `src/loan.ts` | The plan of a loan: the EMIs, the principal and the interest |
-| `src/reconcile.ts` | The difference between the bank and ironbank, and the likely cause |
+| `src/reconcile.ts` | The difference between the bank and tallybound, and the likely cause |
 | `src/home.ts` | The share of each member of a household |
 | `src/holdings.ts` | Which accounts hold the money of a long-term budget head |
 | `src/debts.ts` | The debts between members |
@@ -196,7 +196,7 @@ Each file in `client/src/ui/screens/` holds functions that return Lit templates.
 
 | Path | What it holds |
 | --- | --- |
-| `server/*/tests.py`, `server/*/test_*.py`, `server/ironbank/tests/` | The server tests. `bin/test` runs them |
+| `server/*/tests.py`, `server/*/test_*.py`, `server/tallybound/tests/` | The server tests. `bin/test` runs them |
 | `client/test/*.test.ts` | The unit tests of the app. `engine.test.ts`, `lying_server.test.ts` and `timing.test.ts` also must have a server, which `bin/e2e` gives |
 | `client/test/helpers.ts` | The helpers that run engines in Node against a real server |
 | `client/e2e/` | The browser tests (Playwright). `docs.spec.ts` tests the user guide at `/docs/` |
@@ -222,12 +222,12 @@ Each file in `client/src/ui/screens/` holds functions that return Lit templates.
 
 | Task | Start here |
 | --- | --- |
-| A server response or an error code | `server/<app>/urls.py`, then the view, then `server/ironbank/http.py` |
+| A server response or an error code | `server/<app>/urls.py`, then the view, then `server/tallybound/http.py` |
 | Why the server refused an entry | `server/workspaces/log.py` (`append`), then `server/workspaces/projection.py` |
 | Why a device ignored a change | `client/src/workspace.ts`, then `client/src/rules.ts` and `client/src/content.ts` |
 | What a screen does when a person taps a button | The file in `client/src/ui/screens/`, then the engine method that it calls through `client/src/ui/util.ts` |
 | A new method of the engine that a page must call | `client/src/engine.ts`, then `CALLS` in `client/src/worker.ts` |
 | A sum or a date on a screen | The calculation module in the table above |
 | The offline app or an update | `client/src/sw.ts`, `client/src/appcheck.ts` and `client/src/ui/updates.ts` |
-| The image and the start of the container | `Dockerfile`, then `server/ironbank/serve.py` |
+| The image and the start of the container | `Dockerfile`, then `server/tallybound/serve.py` |
 | A page of the user guide | `user-docs/`, then `docs-site/` ([Work on the docs, "The user guide"](docs-work.md#the-user-guide)) |

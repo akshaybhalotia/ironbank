@@ -14,7 +14,7 @@ import {
   screenState,
   sentence,
 } from '../util.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {
   changeTitle,
   changeWhy,
@@ -78,7 +78,7 @@ export function workspaceStatus(app: App): TemplateResult {
     copyText(
       v,
       app,
-      `ironbank on ${location.host}, workspace ${w.id}:\n${details.join('\n')}`
+      `tallybound on ${location.host}, workspace ${w.id}:\n${details.join('\n')}`
     );
   /**
    * Verify the workspace again, then load the problems again.
@@ -117,7 +117,7 @@ export function workspaceStatus(app: App): TemplateResult {
       ${remove}`;
   }
   if (w.status === 'update_app') {
-    return html`<h1 class="title">${name} must have a newer ironbank</h1>
+    return html`<h1 class="title">${name} must have a newer tallybound</h1>
       <p class="lede">A change in it follows rules that this version of the app does not know. No data is lost. It syncs again after the app updates.</p>
       <button class="pill wide" @click=${() => location.reload()}>Reload to update</button>`;
   }

@@ -1,6 +1,6 @@
 # Style guide
 
-This guide is for the code and for all the text in ironbank.
+This guide is for the code and for all the text in tallybound.
 
 **All the text that we write for this repository and its GitHub project follows ASD-STE100 Simplified Technical English (STE), Issue 9.** This rule applies to new text and to changed text. It applies to these types of text:
 - **The docs:** all the Markdown files, for example README.md, build.md, CHANGELOG.md and this file. Also the pages of the user guide, in `user-docs/` (MDX files).
@@ -172,7 +172,7 @@ These are the rules of STE Issue 9 that we use. Each rule has its number in the 
   - Put text that has many parts in a vertical list.
   - Use connecting words between sentences.
   - Use articles ("the", "a", "an") or "this" and "these".
-- **Contractions (rule 4.2):** do not use contractions. **This rule has an exception in ironbank:** friendly copy can have contractions (see below). Instructions and error messages do not have contractions.
+- **Contractions (rule 4.2):** do not use contractions. **This rule has an exception in tallybound:** friendly copy can have contractions (see below). Instructions and error messages do not have contractions.
 - **Instructions (rules 5.1 to 5.5):**
   - An instruction has a maximum of 20 words.
   - Write one instruction in each sentence, and use the imperative.
@@ -181,7 +181,7 @@ These are the rules of STE Issue 9 that we use. Each rule has its number in the 
 - **Descriptive text (rules 6.1 to 6.6):**
   - A sentence in descriptive text has a maximum of 25 words.
   - Each paragraph has one topic and a maximum of 6 sentences.
-- **Warnings (rules 7.1 to 7.3):** start a warning with a clear command or condition. Then tell about the risk. For example: "Export your data first. When you sign out, ironbank removes the copy on this device."
+- **Warnings (rules 7.1 to 7.3):** start a warning with a clear command or condition. Then tell about the risk. For example: "Export your data first. When you sign out, tallybound removes the copy on this device."
 - **Punctuation (rules 8.1 to 8.7):**
   - Do not use the semicolon.
   - For the word count, a colon in a vertical list is the same as a period.
@@ -196,7 +196,7 @@ Some text cannot follow STE. Other text cannot do its work if it follows STE.
 - **Friendly copy:** empty states, celebrations, the names of stickers ("Came in under", "On track") and the headline of the landing page.
   - This copy is "playful" (the word of the owner). Keep it playful. Do not change it to STE.
   - This copy can have contractions.
-- **Text that ironbank did not write:** licenses, the names of libraries and services, and number formats such as "₹1,500.00".
+- **Text that tallybound did not write:** licenses, the names of libraries and services, and number formats such as "₹1,500.00".
 - **`init_prompt.md`:** the first prompt of the project. It stays as the owner wrote it.
 - **`CODE_OF_CONDUCT.md`:** it keeps the standard words of the Contributor Covenant.
 - **Names and fixed forms:** the type at the start of a commit message (for example `feat:`), and the names of files, settings, commands and items in the code.
@@ -204,7 +204,7 @@ Some text cannot follow STE. Other text cannot do its work if it follows STE.
 
 ### Technical nouns and technical verbs
 
-STE lets you use the technical nouns and technical verbs of your subject field (rules 1.5 and 1.12). These are the technical nouns and technical verbs that ironbank uses. Use each one with the same meaning in all the text.
+STE lets you use the technical nouns and technical verbs of your subject field (rules 1.5 and 1.12). These are the technical nouns and technical verbs that tallybound uses. Use each one with the same meaning in all the text.
 
 One word has two meanings that are almost the same. An **entry** is a record in the Log of a workspace. A spend, a refund or a transfer is an entry, and an invite or a change of role is also an entry (a control entry).
 
@@ -220,7 +220,7 @@ One word has two meanings that are almost the same. An **entry** is a record in 
 - **Software (category 19):** app, code, repository, client, screen, module, package, parser, overload, docstring, exit status, set-up, tear-down, browser, framework, event handler, settings, config, body, expression, declaration, license, format, number format, error message, comment, doc comment, function, method, constructor, accessor, class, field, parameter, callback, handler, template, constant, type, annotation, exception, generator, file, folder, path, link, server, job, check, test, test case, test helper, boilerplate, migration, tag, tool, library, service, label, button, tab, menu, error code, PR, CI, pull request, commit message, issue, project, wiki, wiki page, release notes, shell script, management command, log message, script output, Markdown, title.
 - **Documentation (category 15):** text, copy, product copy, friendly copy, doc, docs, guide, style guide, standard, dictionary, rule, word, sentence, paragraph, verb, noun, adjective, article, contraction, multi-word noun, part of speech, phrasal verb, punctuation, colon, semicolon, period, parentheses, empty state, celebration, headline, landing page, heading, table of contents, decision, identifier, summary, list, line, topic, prose, pattern, possessive, British spelling, table, cell, column, anchor, link target, code block, inline code, HTML tag, HTML comment.
 - **Grammar and STE (category 15):** technical noun, technical verb, subject field, infinitive, imperative, tense, simple present tense, simple past tense, simple future tense, past participle, auxiliary verb, active voice, passive voice, descriptive text, instruction, note, warning, meaning, form, spelling, connecting word, quoted text, word count.
-- **Names (category 11):** ironbank, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md, AGENTS.md, CONTRIBUTING.md, TESTING.md.
+- **Names (category 11):** tallybound, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md, AGENTS.md, CONTRIBUTING.md, TESTING.md.
 - **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure, sign, seal, encrypt, decrypt, encode, decode, append, revoke, rotate, publish, stretch, pay, owe, save, delete, undo, tick, approve, upload, download, refuse, pick (select an item on the screen), edit (change an item that you saved before), skip (do not record one due payment or reminder), share (let other members see an item), join (become a member of a workspace).
 - **Other words in product copy:** like (a preposition, with the meaning "for example": "Type the rate as a number, like 9.00").
 

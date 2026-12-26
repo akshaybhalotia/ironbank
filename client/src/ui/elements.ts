@@ -5,7 +5,7 @@
 // - The illustrations use classes that base.css styles.
 // The icons come from Lucide (lucide-static, ISC license,
 // client/assets/icons/README.md). The flower of the marigold sticker is the
-// only exception. ironbank made that icon.
+// only exception. tallybound made that icon.
 import back from 'lucide-static/icons/chevron-left.svg';
 import bank from 'lucide-static/icons/landmark.svg';
 import bell from 'lucide-static/icons/bell.svg';

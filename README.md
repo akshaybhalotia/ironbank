@@ -1,6 +1,6 @@
 <!-- PROJECT LOGO -->
 <div align="center">
-  <h2>ironbank</h2>
+  <h2>tallybound</h2>
 
   A self-hosted app for the money of a household, with end-to-end encryption: accounts, budgets and the division of expenses.
   <br />
@@ -51,12 +51,12 @@
 
 > **Status:** in development. Step 1 is built: the server, the engine of the app, and its screens for accounts, devices, households and members. Step 2 is built. Books has accounts and the main currency of each workspace, with transfers and income between the accounts. Books also has the reconciliation with the bank, with corrections, and loans with their schedules and burndowns. A household can also use an account of a member, and the Log lists all the entries, with filters and search. Work on step 3 continues. Step 3 has budget heads in groups, and spends and refunds on them (which work offline). It also has transfers of money between budget heads, the sum in Books, and months. The months show the ledger of each budget head, and the action that a target does when the budget head gets to the target. Step 3 also has an income check, with the money that stays in the month. Home shows its members: the share of each member and the money that each member gave. Home also shows the spends that come from the account of a member. Step 3 also shows which accounts hold the money of long-term budget heads. It also has the record of EMIs, the import of bank statements, and stickers. No version is released.
 
-ironbank keeps the money of a household in one location:
+tallybound keeps the money of a household in one location:
 - **Accounts,** which you reconcile with the bank.
 - **Budgets,** with monthly, yearly and long-term budget heads.
 - **Shared expenses,** which members divide between them, and then pay what they owe.
 
-You run ironbank on a server that you control. The devices of its members encrypt each workspace. Thus the server keeps only data that it cannot read, and the person who runs the server also cannot read it. ironbank works offline. When you are online again, it syncs.
+You run tallybound on a server that you control. The devices of its members encrypt each workspace. Thus the server keeps only data that it cannot read, and the person who runs the server also cannot read it. tallybound works offline. When you are online again, it syncs.
 
 **The files that give more information:**
 - [`prompt_enhancement.md`](./prompt_enhancement.md): all the product decisions and the technical decisions.
@@ -64,8 +64,8 @@ You run ironbank on a server that you control. The devices of its members encryp
 - [`design.md`](./design.md): how the app looks and feels. It also tells where the design system is: tokens, components, assets, the gallery and the mock-ups.
 - [`todo.md`](./todo.md): the work that we keep for a subsequent time, by our decision.
 - [`build.md`](./build.md): the decisions and the changes that we made during the build.
-- [`docs/manual/`](./docs/manual/README.md): the developer manual. It gives the procedures to build, test, keep, extend and examine ironbank.
-- [The user guide](https://akshaybhalotia.github.io/ironbank/): how to use each feature, for the persons who use the app. Each copy of ironbank also has the guide of its own version, at `/docs/`. The source is in [`user-docs/`](./user-docs/).
+- [`docs/manual/`](./docs/manual/README.md): the developer manual. It gives the procedures to build, test, keep, extend and examine tallybound.
+- [The user guide](https://akshaybhalotia.github.io/ironbank/): how to use each feature, for the persons who use the app. Each copy of tallybound also has the guide of its own version, at `/docs/`. The source is in [`user-docs/`](./user-docs/).
 
 ### Built With
 
@@ -78,12 +78,12 @@ You run ironbank on a server that you control. The devices of its members encryp
 
 ## Getting Started
 
-> The status note in [About The Project](#about-the-project) tells which parts of the app are built. These instructions are for a test of the app and for development. To run ironbank on a server that you control, follow [DEPLOYING.md](./DEPLOYING.md).
+> The status note in [About The Project](#about-the-project) tells which parts of the app are built. These instructions are for a test of the app and for development. To run tallybound on a server that you control, follow [DEPLOYING.md](./DEPLOYING.md).
 
 **On each device:**
 - **Passkeys** sign you in. To open your data on a new device, approve it from one of your other devices. Or, use your recovery code.
 - **The app lock** (Settings → App lock) puts a PIN, or your face or fingerprint, in front of the app. It does this when you open the app, and after a period of time away from it. The app lock does not encrypt the data that the app saves on the device. The lock of the device does that.
-- **Notifications** have a setting on each device, in Settings. On an iPhone, add ironbank to the Home Screen first. The browser gives notifications only there. Alerts do not show the name of a person. The bell (phone) or Notifications (laptop) lists the full information, when alerts are on and when they are off.
+- **Notifications** have a setting on each device, in Settings. On an iPhone, add tallybound to the Home Screen first. The browser gives notifications only there. Alerts do not show the name of a person. The bell (phone) or Notifications (laptop) lists the full information, when alerts are on and when they are off.
 - **Updates:** when a new version is available, the app tells you. Reload moves all the open tabs to the new version.
 
 ### Dependencies
@@ -94,23 +94,23 @@ You run ironbank on a server that you control. The devices of its members encryp
 ### Installing
 
 ```sh
-mkdir ironbank && cd ironbank
+mkdir tallybound && cd tallybound
 curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/main/compose.yaml
-echo "IRONBANK_URL=https://ironbank.example.com" > .env   # your address; see Settings
+echo "TALLYBOUND_URL=https://tallybound.example.com" > .env   # your address; see Settings
 docker compose up -d
 ```
 
-- **The first account:** the first person who opens the app makes it. After that, `IRONBANK_ALLOW_SIGNUPS` controls sign-up.
+- **The first account:** the first person who opens the app makes it. After that, `TALLYBOUND_ALLOW_SIGNUPS` controls sign-up.
 - **Updating:** use `docker compose pull && docker compose up -d`. The server applies the changes to the database when it starts.
 
 ### Serving over HTTPS
 
 Passkeys, the offline app, push notifications and the storage of the app on the device operate only with HTTPS, or `localhost`. Plain HTTP on a home network does not work, because of the design of browsers.
 
-- **The port:** by default, `compose.yaml` publishes the app on `127.0.0.1:3000`. Thus a reverse proxy on the same machine can get access to the app, but no other system can. `PORT` and `IRONBANK_BIND_ADDRESS` change this.
+- **The port:** by default, `compose.yaml` publishes the app on `127.0.0.1:3000`. Thus a reverse proxy on the same machine can get access to the app, but no other system can. `PORT` and `TALLYBOUND_BIND_ADDRESS` change this.
 - **[Caddy](https://caddyserver.com/)** gets a certificate automatically if its Caddyfile contains this text:
   ```
-  ironbank.example.com {
+  tallybound.example.com {
       request_body {
           max_size 210MB
       }
@@ -119,33 +119,33 @@ Passkeys, the offline app, push notifications and the storage of the app on the 
   ```
   Because of the size limit, the proxy refuses an upload that is too large, before the upload gets to the app. Snapshots are a maximum of 200 MB. The app does a check of this limit only after it receives the full body.
 - **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves the app over HTTPS on your tailnet.
-- **A proxy on a different machine:** set `IRONBANK_BIND_ADDRESS` to an address of this machine that the proxy can get access to. Do this only on a network that you trust. The app trusts the header from the proxy with the text "this was HTTPS". The app can see the proxy at an address that is not in the default of `IRONBANK_TRUSTED_PROXIES` (for example, when Docker runs without its userland proxy, the app sees the real address). In this condition, add that address to `IRONBANK_TRUSTED_PROXIES`. If you do not add it, the app sees all clients as the proxy. Then the limits for each address apply to all persons at the same time.
+- **A proxy on a different machine:** set `TALLYBOUND_BIND_ADDRESS` to an address of this machine that the proxy can get access to. Do this only on a network that you trust. The app trusts the header from the proxy with the text "this was HTTPS". The app can see the proxy at an address that is not in the default of `TALLYBOUND_TRUSTED_PROXIES` (for example, when Docker runs without its userland proxy, the app sees the real address). In this condition, add that address to `TALLYBOUND_TRUSTED_PROXIES`. If you do not add it, the app sees all clients as the proxy. Then the limits for each address apply to all persons at the same time.
 
-If `IRONBANK_URL` has an `https://` address, the app marks cookies as secure, sends HSTS and redirects plain HTTP. The app refuses to start if it has an `http://` address other than `localhost`.
+If `TALLYBOUND_URL` has an `https://` address, the app marks cookies as secure, sends HSTS and redirects plain HTTP. The app refuses to start if it has an `http://` address other than `localhost`.
 
 ### Settings
 
-Put the settings in `.env`, in the same folder as `compose.yaml`. Each setting has a default value. Thus, for most installations, `IRONBANK_URL` is the only necessary setting.
+Put the settings in `.env`, in the same folder as `compose.yaml`. Each setting has a default value. Thus, for most installations, `TALLYBOUND_URL` is the only necessary setting.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `IRONBANK_URL` | `http://localhost:3000` | The address that persons use. Each passkey operates only for the hostname of this address. Thus, if you change the address subsequently, persons must register their passkeys again. It must be `https://`, if it is not `localhost` |
+| `TALLYBOUND_URL` | `http://localhost:3000` | The address that persons use. Each passkey operates only for the hostname of this address. Thus, if you change the address subsequently, persons must register their passkeys again. It must be `https://`, if it is not `localhost` |
 | `PORT` | `3000` | The port that the reverse proxy connects to |
-| `IRONBANK_BIND_ADDRESS` | `127.0.0.1` | The host address on which the port listens. For a proxy on the same machine, keep `127.0.0.1`. Set an address of the machine only for a proxy on a different machine, on a network that you trust |
-| `IRONBANK_DATA_PATH` | the Docker volume `ironbank_data` | A folder on the host for the database and the keys of the server, for example `/srv/ironbank/data`. The folder must have user 65532 as its owner. To move the data that you have to this folder, refer to [DEPLOYING.md](./DEPLOYING.md#move-the-data-to-a-host-folder) |
-| `IRONBANK_VERSION` | `latest` | The tag of the image to run, for example `0.1.0` to stay on one release |
-| `IRONBANK_ALLOW_SIGNUPS` | `false` | If new persons can sign up after the first account. The `signups` command in the console overrides it |
-| `IRONBANK_LANDING_PAGE` | `true` | If the address shows a short page about ironbank to persons who are not signed in. With `false`, the address opens on sign-in |
-| `IRONBANK_SQL_CONSOLE` | `false` | If earners (and custom roles that have it) get the SQL console in Analytics. The console runs on each device, on a copy of the data that the person can see. The server does not see a query. With `false`, the app does not include the console: the server does not send its files, and the server refuses SQL snippets. To the server, saved queries look like all other views, thus the server keeps them. Without the console, saved queries show no data |
-| `IRONBANK_BACKUP_DIR` | `./backups` | The folder on the host for the continuous backup copy. Set it to a folder on a different disk (refer to [Backups](#backups)). It is not used when `LITESTREAM_REPLICA_URL` is set |
-| `LITESTREAM_REPLICA_URL` | unset | A bucket that is compatible with S3, for example `s3://bucket/ironbank`. When it is set, the backup goes to the bucket, not to the folder. If an AWS region is set (for example `AWS_REGION`), Litestream uses it and does not find the region of the bucket. Thus, if the bucket is in a different region, add `?region=` and the region of the bucket to the URL |
+| `TALLYBOUND_BIND_ADDRESS` | `127.0.0.1` | The host address on which the port listens. For a proxy on the same machine, keep `127.0.0.1`. Set an address of the machine only for a proxy on a different machine, on a network that you trust |
+| `TALLYBOUND_DATA_PATH` | the Docker volume `tallybound_data` | A folder on the host for the database and the keys of the server, for example `/srv/tallybound/data`. The folder must have user 65532 as its owner. To move the data that you have to this folder, refer to [DEPLOYING.md](./DEPLOYING.md#move-the-data-to-a-host-folder) |
+| `TALLYBOUND_VERSION` | `latest` | The tag of the image to run, for example `0.1.0` to stay on one release |
+| `TALLYBOUND_ALLOW_SIGNUPS` | `false` | If new persons can sign up after the first account. The `signups` command in the console overrides it |
+| `TALLYBOUND_LANDING_PAGE` | `true` | If the address shows a short page about tallybound to persons who are not signed in. With `false`, the address opens on sign-in |
+| `TALLYBOUND_SQL_CONSOLE` | `false` | If earners (and custom roles that have it) get the SQL console in Analytics. The console runs on each device, on a copy of the data that the person can see. The server does not see a query. With `false`, the app does not include the console: the server does not send its files, and the server refuses SQL snippets. To the server, saved queries look like all other views, thus the server keeps them. Without the console, saved queries show no data |
+| `TALLYBOUND_BACKUP_DIR` | `./backups` | The folder on the host for the continuous backup copy. Set it to a folder on a different disk (refer to [Backups](#backups)). It is not used when `LITESTREAM_REPLICA_URL` is set |
+| `LITESTREAM_REPLICA_URL` | unset | A bucket that is compatible with S3, for example `s3://bucket/tallybound`. When it is set, the backup goes to the bucket, not to the folder. If an AWS region is set (for example `AWS_REGION`), Litestream uses it and does not find the region of the bucket. Thus, if the bucket is in a different region, add `?region=` and the region of the bucket to the URL |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | The credentials for that bucket |
 | `DJANGO_SECRET_KEY` | generated | It signs sessions. If it is not set, the server generates it one time into the data volume. If you lose it, all users are signed out, but no person loses data |
 | `VAPID_PRIVATE_KEY` | generated | The key for push notifications. If it is not set, the server generates it one time into the data volume. If you lose it, the devices subscribe again |
 | `VAPID_SUBJECT` | the server's URL | The contact that push services see, as `mailto:you@example.com` or a public `https://` URL. If the server has no public HTTPS name (for example a `.local` name), set it. The push service of Apple refuses other subjects, and then iPhones get no notifications |
 | `DJANGO_TIME_ZONE` | `UTC` | Only for logs. Budget periods and due dates use the time zone of each workspace |
 | `DJANGO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `IRONBANK_TRUSTED_PROXIES` | loopback and `172.16.0.0/12` | The proxies that can tell the identity of the client (`X-Forwarded-For`), as addresses or ranges, with commas between them. The default is correct for a proxy on the same machine. In the default networks of Docker, this proxy gets to the app through the gateway of Docker. The default does not trust a home network. If your Docker uses other ranges, add its gateway. The proxy must replace the header, as Caddy does. If not, the client can give an incorrect address and go around the limits for each address |
+| `TALLYBOUND_TRUSTED_PROXIES` | loopback and `172.16.0.0/12` | The proxies that can tell the identity of the client (`X-Forwarded-For`), as addresses or ranges, with commas between them. The default is correct for a proxy on the same machine. In the default networks of Docker, this proxy gets to the app through the gateway of Docker. The default does not trust a home network. If your Docker uses other ranges, add its gateway. The proxy must replace the header, as Caddy does. If not, the client can give an incorrect address and go around the limits for each address |
 | `WEB_CONCURRENCY` | `2` | The number of web server processes. There is no hard limit. But more processes than your CPU cores do not help. If you set more, the app shows a warning when it starts |
 | `CELERY_WORKER_CONCURRENCY` | `2` | The number of processes for background jobs. The jobs are small, thus 1 or 2 is sufficient |
 | `REDIS_URL` | the bundled queue | `compose.yaml` sets it to the `redis` service (Valkey). Override it only to use a different Redis-compatible server, which you supply |
@@ -156,7 +156,7 @@ There is no admin screen. The server admin uses the console. These commands do n
 
 ```sh
 docker compose exec web python3 manage.py signups            # is sign-up open?
-docker compose exec web python3 manage.py signups on         # on | off | default (follow IRONBANK_ALLOW_SIGNUPS)
+docker compose exec web python3 manage.py signups on         # on | off | default (follow TALLYBOUND_ALLOW_SIGNUPS)
 docker compose exec web python3 manage.py reset_signin NAME  # prints a one-time link to set a new password
 docker compose exec web python3 manage.py server_report      # users, devices, workspaces and entry counts
 ```
@@ -167,16 +167,16 @@ docker compose exec web python3 manage.py server_report      # users, devices, w
 
 [Litestream](https://litestream.io/) copies the database continuously to **one** location:
 - **An off-site bucket,** if `LITESTREAM_REPLICA_URL` is set.
-- **If not, a folder on a different disk:** `IRONBANK_BACKUP_DIR`.
+- **If not, a folder on a different disk:** `TALLYBOUND_BACKUP_DIR`.
 
 Litestream keeps one copy for each database. Thus, if you set a bucket, the copy in the bucket replaces the copy on the disk.
 
 All the data in the backup is encrypted, but not the metadata that [`protocol.md`](./protocol.md) lists. Thus an off-site copy shows no data, even if the contents of the bucket become public.
 
-- **The user of the app (65532) must be able to write to the folder.** For example, use `sudo mkdir -p /mnt/other-disk/ironbank && sudo chown 65532:65532 /mnt/other-disk/ironbank`. Then set `IRONBANK_BACKUP_DIR=/mnt/other-disk/ironbank`. If the app cannot write to the folder, it writes a warning in its log and runs without that copy.
+- **The user of the app (65532) must be able to write to the folder.** For example, use `sudo mkdir -p /mnt/other-disk/tallybound && sudo chown 65532:65532 /mnt/other-disk/tallybound`. Then set `TALLYBOUND_BACKUP_DIR=/mnt/other-disk/tallybound`. If the app cannot write to the folder, it writes a warning in its log and runs without that copy.
 - **Restoring** onto an empty data volume (a new machine, or a lost disk). First, put back your copy of the `secrets` folder into the data folder ([DEPLOYING.md](./DEPLOYING.md#move-to-a-new-machine)). Then restore, and make sure that the report shows your users before you start the app:
   ```sh
-  docker compose run --rm --no-deps web python3 -m ironbank.serve restore
+  docker compose run --rm --no-deps web python3 -m tallybound.serve restore
   docker compose run --rm --no-deps web python3 manage.py server_report
   docker compose up -d
   ```
@@ -224,21 +224,21 @@ The script builds only from the committed files, as the release does. It prints 
 
 ### Checking the app's updates
 
-ironbank encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:
+tallybound encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:
 
 - **The service worker of each release contains the SHA-256 of each file that the app loads.** It refuses all files that do not agree with their hashes. Thus the service worker refuses a changed file, and the app does not run it. As a result, the hash of the worker identifies the full version.
 - **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its item in the list. GitHub Pages serves the list, with the user guide ([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)).
 - **When a new version is installed but not in use,** the version that you run finds its worker in the list:
-  - **A published release:** the app shows "ironbank 1.4.0 is ready, a published release.", and Reload.
-  - **Not a release:** the app shows a warning, "This update is not a published ironbank release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
+  - **A published release:** the app shows "tallybound 1.4.0 is ready, a published release.", and Reload.
+  - **Not a release:** the app shows a warning, "This update is not a published tallybound release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
   - **The list cannot be reached:** the app shows Reload as usual, and tells you that it could not do the check.
 - **Settings › About** shows how the app did a check of this version. It also has the "Check updates" switch, which turns the check on or off on that device. It also shows the last update that was not a release.
 
 **Its limits:**
-- **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all ironbank tabs on a device are closed, the new version starts at the next open, with or without a check.
+- **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all tallybound tabs on a device are closed, the new version starts at the next open, with or without a check.
 - **The operator of your server cannot stop the check for you.** The operator can stop access to the list, and then devices tell you that they could not do the check.
 - **Each device sends a request to the host of the list,** GitHub, one time for each new version. As a result, the host sees the IP address of the device and the time.
-- **Your build, or a fork, is not in the official list at any time.** Build with `--build-arg IRONBANK_RELEASE_LIST=<your list's address>`. To remove the check, use `=off`. The server includes that address in the CSP of the page.
+- **Your build, or a fork, is not in the official list at any time.** Build with `--build-arg TALLYBOUND_RELEASE_LIST=<your list's address>`. To remove the check, use `=off`. The server includes that address in the CSP of the page.
 
 ### Run project locally
 
@@ -321,4 +321,4 @@ If you like this project, give it a ⭐️!
 
 ## About Authors
 
-Akshay Bhalotia made `ironbank` and maintains it. You can find me on Twitter ([@akshay_bhalotia](https://twitter.com/akshay_bhalotia)), or you can write to me at `github [at] axy.one`.
+Akshay Bhalotia made `tallybound` and maintains it. You can find me on Twitter ([@akshay_bhalotia](https://twitter.com/akshay_bhalotia)), or you can write to me at `github [at] axy.one`.

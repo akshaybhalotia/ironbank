@@ -13,8 +13,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase, TransactionTestCase, override_settings
 
-from ironbank import live, wire
-from ironbank.testing import Member, invite_key, post, stale_reauth
+from tallybound import live, wire
+from tallybound.testing import Member, invite_key, post, stale_reauth
 
 from . import log as wslog
 from . import projection, views
@@ -223,7 +223,7 @@ class HouseholdTests(TestCase):
         pipe = from_url.return_value.pipeline.return_value.__enter__.return_value
         channels = sorted(call.args[0] for call in pipe.publish.call_args_list)
         expected = sorted(
-            f"ironbank:user:{m.user_id}" for m in (self.earner, self.joiner)
+            f"tallybound:user:{m.user_id}" for m in (self.earner, self.joiner)
         )
         self.assertEqual(
             channels, expected, "each member once; the removed one hears of it too"
@@ -840,12 +840,12 @@ class ConcurrentAppendTests(TransactionTestCase):
 
     WRITER = r"""
 import json, os, sys, time, uuid
-os.environ["DJANGO_SETTINGS_MODULE"] = "ironbank.settings"
+os.environ["DJANGO_SETTINGS_MODULE"] = "tallybound.settings"
 import django
 from django.conf import settings
 settings.DATABASES["default"]["NAME"] = sys.argv[1]
 django.setup()
-from ironbank import wire
+from tallybound import wire
 from workspaces import log
 ws = uuid.UUID(sys.argv[2])
 entries, start_at = json.loads(sys.argv[3]), float(sys.argv[4])

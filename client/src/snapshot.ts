@@ -17,7 +17,7 @@ export const SAVES_AT_LEAST = 500;
 // Each device uploads a snapshot one time a week (1c, 12b).
 export const EVERY_MS = 7 * 86_400_000;
 
-const FILE_LABEL = new TextEncoder().encode('ironbank/snapshot-file/v1');
+const FILE_LABEL = new TextEncoder().encode('tallybound/snapshot-file/v1');
 /**
  * Make the associated data for the first piece of a snapshot.
  *

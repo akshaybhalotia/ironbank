@@ -3,13 +3,13 @@ title: "Reconcile"
 description: "Compare an account with the statement of the bank, find the difference, and save the account as balanced."
 ---
 
-To reconcile an account, you compare it with the statement of the bank. You type the balance that the bank shows, and you tick the entries that the statement shows. ironbank shows how far apart the two balances are, and it tells you the likely cause. When the two agree, you save the account as balanced.
+To reconcile an account, you compare it with the statement of the bank. You type the balance that the bank shows, and you tick the entries that the statement shows. tallybound shows how far apart the two balances are, and it tells you the likely cause. When the two agree, you save the account as balanced.
 
 ## How it works
 
 ### The difference
 
-ironbank calculates the difference (**Apart**) each time that you type or tick:
+tallybound calculates the difference (**Apart**) each time that you type or tick:
 
 **Apart** = the balance of the bank − (the start + the ticked entries)
 
@@ -23,7 +23,7 @@ The status line tells you how many entries you ticked and the difference, for ex
 
 ### Likely cause
 
-If the difference is not zero, ironbank looks for one entry that can be the cause. It shows the first match, in this sequence:
+If the difference is not zero, tallybound looks for one entry that can be the cause. It shows the first match, in this sequence:
 
 | Cause | What the panel says | Button |
 | --- | --- | --- |
@@ -47,9 +47,9 @@ The next reconcile shows the box "Changed since it balanced". The box names each
 
 ### Corrections
 
-If nobody finds the cause, you can record a correction. A correction is one entry for the exact difference, dated on the date of the statement. ironbank records it, ticks it and saves the account as balanced, all in one step.
+If nobody finds the cause, you can record a correction. A correction is one entry for the exact difference, dated on the date of the statement. tallybound records it, ticks it and saves the account as balanced, all in one step.
 
-- ironbank does not count a correction as spend.
+- tallybound does not count a correction as spend.
 - You cannot edit a correction. You can only delete it.
 - After you delete a correction, the account is apart by that amount again.
 - You cannot restore a deleted correction.

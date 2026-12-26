@@ -10,7 +10,7 @@ import {
   sentence,
   showToggle,
 } from '../util.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {passkeysWork, usePasskey} from '../passkey.ts';
 import {forget} from '../push.ts';
 import * as readers from '../../check.ts';
@@ -153,7 +153,7 @@ function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
       app.go('/', true);
     });
   return html`<h2 class="title small">${unsent.length === 1 ? '1 change is not synced yet' : `${unsent.length} changes are not synced yet`}</h2>
-    <p>${unsent.length === 1 ? 'It is' : 'They are'} only on this ${deviceWord()}, in ${where.join(' and ')}. If you sign out now, ironbank erases ${unsent.length === 1 ? 'it' : 'them'}.</p>
+    <p>${unsent.length === 1 ? 'It is' : 'They are'} only on this ${deviceWord()}, in ${where.join(' and ')}. If you sign out now, tallybound erases ${unsent.length === 1 ? 'it' : 'them'}.</p>
     <p class="dim">Go back online, and ${unsent.length === 1 ? 'it will' : 'they will'} sync on ${unsent.length === 1 ? 'its' : 'their'} own. Then sign out.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill danger" @click=${erase}>Sign out and erase ${unsent.length === 1 ? 'it' : 'them'}</button><button class="pill" @click=${() => app.closeSheet()}>Stay signed in</button></div>

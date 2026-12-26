@@ -45,7 +45,7 @@ class AppPathTests(TestCase):
         from django.http import HttpResponse
         from django.test import RequestFactory
 
-        from ironbank.middleware import LeaveOutConsole
+        from tallybound.middleware import LeaveOutConsole
 
         served = LeaveOutConsole(lambda r: HttpResponse("file"))
         get = RequestFactory().get

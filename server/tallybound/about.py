@@ -23,7 +23,7 @@ from . import treehash
 BUILD_FILE = settings.BASE_DIR / "build.json"
 # serve() sets it one time. The child process of Litestream and the web
 # workers get it from the environment.
-STARTED = "IRONBANK_STARTED"
+STARTED = "TALLYBOUND_STARTED"
 _imported = timezone.now()
 
 
@@ -100,7 +100,7 @@ def sw_sha256() -> str | None:
 
 
 def migrations() -> dict[str, str]:
-    """Find the last migration of each Django app of ironbank in the database.
+    """Find the last migration of each Django app in the database.
 
     :returns: A dict from the name of the Django app to the name of its last
         migration.

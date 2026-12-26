@@ -8,7 +8,7 @@
   (README, "What the server runs").
 
 The release runs this module in the image:
-``python3 -m ironbank.treehash /client/dist``
+``python3 -m tallybound.treehash /client/dist``
 """
 
 import hashlib

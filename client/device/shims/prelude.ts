@@ -9,7 +9,7 @@ import * as readers from '../../src/check.ts';
 if (Reflect.get(globalThis, 'process') == null)
   Object.assign(globalThis, {
     process: {
-      env: {IRONBANK_TEST_SERVER: location.origin},
+      env: {TALLYBOUND_TEST_SERVER: location.origin},
       pid: Math.floor(Math.random() * 1e6),
       platform: 'ios',
       versions: {},

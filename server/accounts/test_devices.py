@@ -9,8 +9,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import Device
-from ironbank import wire
-from ironbank.testing import Member, post, stale_reauth
+from tallybound import wire
+from tallybound.testing import Member, post, stale_reauth
 
 
 class DeviceTests(TestCase):

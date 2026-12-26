@@ -11,16 +11,16 @@ cd "$(dirname "$0")/.."
 nocache=""; compare=""
 while [ $# -gt 0 ]; do case "$1" in --no-cache) nocache=--no-cache ;; --compare) compare=1 ;; *) break ;; esac; shift; done
 platform="${1:-}"
-repo="${IRONBANK_REPO:-akshaybhalotia/ironbank}"
+repo="${TALLYBOUND_REPO:-akshaybhalotia/ironbank}"
 version=$(git describe --tags --exact-match 2>/dev/null || echo dev)
-out="${IRONBANK_REPRODUCE_DIR:-$(mktemp -d)}"
+out="${TALLYBOUND_REPRODUCE_DIR:-$(mktemp -d)}"
 mkdir -p "$out/context"
 git diff --quiet HEAD -- server client docs-site user-docs Dockerfile .dockerignore || echo "This script builds only the commit. It does not build the changes that you did not commit." >&2
 git archive HEAD server client docs-site user-docs Dockerfile .dockerignore | tar -x -C "$out/context"
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) docker buildx build -q $nocache ${platform:+--platform "$platform"} \
   --target runtime --provenance=false --sbom=false \
-  --build-arg IRONBANK_VERSION="$version" --build-arg IRONBANK_COMMIT="$(git rev-parse HEAD)" \
-  --build-arg IRONBANK_BUILT="$(git log -1 --format=%cI)" --build-arg IRONBANK_IMAGE="ghcr.io/$repo" --build-arg IRONBANK_REPO="$repo" \
+  --build-arg TALLYBOUND_VERSION="$version" --build-arg TALLYBOUND_COMMIT="$(git rev-parse HEAD)" \
+  --build-arg TALLYBOUND_BUILT="$(git log -1 --format=%cI)" --build-arg TALLYBOUND_IMAGE="ghcr.io/$repo" --build-arg TALLYBOUND_REPO="$repo" \
   --output type=oci,dest="$out/image.tar",rewrite-timestamp=true "$out/context" >/dev/null
 digest() { tr -d ' \n\t' | grep -o "\"$1\":{[^}]*}" | grep -o 'sha256:[0-9a-f]*' | head -1; }  # JSON, indented or not
 manifest=$(tar -xOf "$out/image.tar" index.json | tr -d ' \n\t' | grep -o 'sha256:[0-9a-f]*' | head -1)

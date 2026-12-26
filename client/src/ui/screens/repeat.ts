@@ -3,7 +3,7 @@
 // It also holds the page of a rule, and the entries that wait for a yes.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
 import {call, error, loadOnce, screenState, sentence} from '../util.ts';
 import {isoDay} from '../words.ts';
@@ -163,7 +163,7 @@ export function repeatRows(
       !r.on
         ? nothing
         : opts.emi
-          ? html`<p class="help">Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and ironbank calculates its amount and split on that day.</p>`
+          ? html`<p class="help">Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and tallybound calculates its amount and split on that day.</p>`
           : html`<div class="field"><span>Every</span><span class="every">
         <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', readers.fieldValue(e.target))}>
         <select aria-label="Unit" @change=${(e: Event) => set('unit', readers.elementOf(e.target, HTMLSelectElement).value)}>${Object.entries(

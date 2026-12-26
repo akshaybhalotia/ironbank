@@ -14,7 +14,7 @@ import {
   screenState,
   sentence,
 } from '../util.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {
   ACTIONS,
   KINDS,
@@ -254,7 +254,7 @@ function leaveSheet(app: App, open: number): void {
   app.openSheet(
     () => html`<h2 class="title small">Leave ${name}?</h2>
     <p>${name} goes from all your devices, and you cannot see the data that members add after that. To join again, you must get a new invite.</p>
-    ${open ? html`<p class="dim">ironbank cancels ${name}'s open invites, in case you saw the links.</p>` : nothing}
+    ${open ? html`<p class="dim">tallybound cancels ${name}'s open invites, in case you saw the links.</p>` : nothing}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Stay</button><button class="pill danger" ?disabled=${app.busy} @click=${leave}>Leave ${name}</button></div>`
   );
@@ -338,7 +338,7 @@ export function inviteSheet(app: App): void {
     navigator.share
       ? navigator
           .share({
-            title: `Join ${wsName(app.workspace)} on ironbank`,
+            title: `Join ${wsName(app.workspace)} on tallybound`,
             url: v.link,
           })
           .catch(() => {})

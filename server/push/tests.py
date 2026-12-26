@@ -9,8 +9,8 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from ironbank import wire
-from ironbank.testing import Member, ms, post
+from tallybound import wire
+from tallybound.testing import Member, ms, post
 from workspaces.models import Membership, QueuedChange, Workspace
 
 from . import tasks, vapid
@@ -38,10 +38,13 @@ class PushTests(TestCase):
         self.assertEqual((len(key), key[0]), (65, 4))
 
     def test_the_push_services_accept_the_claims_of_a_server_with_a_port(self):
-        for origin in ("https://ironbank.example:8443", "https://ironbank.example"):
-            with self.subTest(origin=origin), override_settings(IRONBANK_ORIGIN=origin):
+        for origin in ("https://tallybound.example:8443", "https://tallybound.example"):
+            with (
+                self.subTest(origin=origin),
+                override_settings(TALLYBOUND_ORIGIN=origin),
+            ):
                 claims = {**vapid.claims(), "aud": "https://web.push.apple.com"}
-                self.assertEqual(claims["sub"], "https://ironbank.example")
+                self.assertEqual(claims["sub"], "https://tallybound.example")
                 self.assertIn("Authorization", vapid.key().sign(claims))
 
     def test_vapid_subject_replaces_the_url_of_the_server(self):

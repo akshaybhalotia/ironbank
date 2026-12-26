@@ -1,4 +1,4 @@
-/* ironbank's components: plain CSS on native elements. design.md says when to use each one; the gallery
+/* tallybound's components: plain CSS on native elements. design.md says when to use each one; the gallery
    (bin/gallery) shows every one in every state. Values come from tokens.css.
    The app's Content Security Policy allows no inline styles and no data: URLs, so textures are files and
    dynamic values (a bar's width) are set through element.style, never a style="" attribute. */

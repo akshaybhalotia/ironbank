@@ -17,8 +17,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from ironbank import instance_secrets, wire
-from ironbank.http import (
+from tallybound import instance_secrets, wire
+from tallybound.http import (
     ApiError,
     api,
     client_ip,

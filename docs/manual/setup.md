@@ -1,6 +1,6 @@
 # Prepare a computer
 
-This page tells how to prepare a computer for work on ironbank. It also tells how to remove the files, containers and images after the work. All builds and tests run in Docker containers. Thus, you install only Docker, git and some small tools on the computer.
+This page tells how to prepare a computer for work on tallybound. It also tells how to remove the files, containers and images after the work. All builds and tests run in Docker containers. Thus, you install only Docker, git and some small tools on the computer.
 
 - [The first set-up](#the-first-set-up)
 - [The images that the scripts build](#the-images-that-the-scripts-build)
@@ -12,7 +12,7 @@ This page tells how to prepare a computer for work on ironbank. It also tells ho
 
 ## The first set-up
 
-**Goal:** prepare a computer that can build ironbank and run all its tests.
+**Goal:** prepare a computer that can build tallybound and run all its tests.
 
 **Before you start:**
 - Docker with Compose v2. On macOS, use Docker Desktop. `docker compose version` must show a version 2.
@@ -36,11 +36,11 @@ This page tells how to prepare a computer for work on ironbank. It also tells ho
    ```sh
    git clone https://github.com/akshaybhalotia/ironbank.git
    ```
-5. Go to the root of the checkout: `cd ironbank`.
+5. Go to the root of the checkout: `cd ironbank` (the name of the repository).
 6. Install the packages of the app into `client/node_modules`: `bin/npm ci`.
-7. Run the server tests. The first run builds the image `ironbank-build`: `bin/test`.
+7. Run the server tests. The first run builds the image `tallybound-build`: `bin/test`.
 8. Run the unit tests of the app: `bin/npm test`.
-9. Run the lint and the type checks. The first run builds the image `ironbank-dev`: `bin/lint`.
+9. Run the lint and the type checks. The first run builds the image `tallybound-dev`: `bin/lint`.
 10. Run the check of the doc comments: `bin/docs --strict`.
 11. If you use VS Code, open the checkout. Then install the extensions that `.vscode/extensions.json` recommends.
 
@@ -48,7 +48,7 @@ This page tells how to prepare a computer for work on ironbank. It also tells ho
 - `bin/test` shows `OK` on its last lines, and its exit status is 0.
 - `bin/npm test` shows `fail 0`. The engine tests do not run, and they show the message `needs a server: run bin/e2e`. This is correct.
 - `bin/lint` and `bin/docs --strict` stop with exit status 0. `bin/docs` shows `0 without a doc comment` for Python and for TypeScript.
-- `docker images` shows `ironbank-build` and `ironbank-dev`.
+- `docker images` shows `tallybound-build` and `tallybound-dev`.
 - The editor formats each file when you save it ([STYLE.md, "Editors"](../../STYLE.md#editors)).
 
 **If it fails:**
@@ -62,8 +62,8 @@ This page tells how to prepare a computer for work on ironbank. It also tells ho
 
 | Image | Made by | From |
 | --- | --- | --- |
-| `ironbank-build` | `bin/run` (when `TARGET` is not set), `bin/test`, `bin/docs`, `bin/e2e`, `bin/device` | The stage `build` of the `Dockerfile` |
-| `ironbank-dev` | `TARGET=dev bin/run`, `bin/lint` | The stage `dev`: the stage `build` and the tools of the checks |
+| `tallybound-build` | `bin/run` (when `TARGET` is not set), `bin/test`, `bin/docs`, `bin/e2e`, `bin/device` | The stage `build` of the `Dockerfile` |
+| `tallybound-dev` | `TARGET=dev bin/run`, `bin/lint` | The stage `dev`: the stage `build` and the tools of the checks |
 | `ghcr.io/akshaybhalotia/ironbank:latest`, built on this computer | `docker compose up -d --build` | The stage `runtime`: the image of a release |
 | `dhi.io/node:26-dev` | `bin/npm`, and the scripts that use it | A pull from `dhi.io` |
 | `dhi.io/valkey` | `bin/test`, and the stack of `compose.yaml` | A pull from `dhi.io`, at the digest in `compose.yaml` |
@@ -71,7 +71,7 @@ This page tells how to prepare a computer for work on ironbank. It also tells ho
 
 - **`bin/run` builds its image each time that it starts.** Docker uses its cache. Thus, after a small change, the build is fast.
 - **The containers use the files of the checkout,** not the copy in the image. `bin/run` and `bin/npm` mount the checkout at `/repo`. `bin/run` works in `/repo/server`, and `bin/npm` works in `/repo/client`. With `DIR=docs-site`, `bin/npm` works in `/repo/docs-site`, for the user guide.
-- **`bin/run` sets `IRONBANK_DATA_DIR=/tmp/data` in the container.** Thus, each `bin/run` starts with an empty database, and the container removes it when it stops.
+- **`bin/run` sets `TALLYBOUND_DATA_DIR=/tmp/data` in the container.** Thus, each `bin/run` starts with an empty database, and the container removes it when it stops.
 
 ## Limits on CPU and memory
 
@@ -128,10 +128,10 @@ The tests on a real iPhone are optional. They must have a Mac, a USB cable, two 
 
 **Steps:**
 1. If the full stack runs, stop it: `docker compose down`.
-2. If you do not want the local data of the stack, stop it with `-v`. This deletes the volume `ironbank_data`: `docker compose down -v`.
-3. Find the containers that have a name that starts with `ironbank-`: `docker ps -a --filter name=ironbank-`.
+2. If you do not want the local data of the stack, stop it with `-v`. This deletes the volume `tallybound_data`: `docker compose down -v`.
+3. Find the containers that have a name that starts with `tallybound-`: `docker ps -a --filter name=tallybound-`.
 4. Remove each container that a test script left, with its name: `docker rm -f <name>`.
-5. Find the networks that `bin/test` made: `docker network ls --filter name=ironbank-test-`.
+5. Find the networks that `bin/test` made: `docker network ls --filter name=tallybound-test-`.
 6. Remove each of these networks: `docker network rm <name>`.
 7. Remove the folders that the builds and the tests made:
    ```sh
@@ -141,7 +141,7 @@ The tests on a real iPhone are optional. They must have a Mac, a USB cable, two 
 8. If you do not keep the local backup copy of the stack, remove the folder `backups` at the root of the checkout.
 9. Remove the images that the scripts built:
    ```sh
-   docker image rm ironbank-build ironbank-dev ghcr.io/akshaybhalotia/ironbank:latest
+   docker image rm tallybound-build tallybound-dev ghcr.io/akshaybhalotia/ironbank:latest
    ```
 10. To get more space, remove the images that the scripts pulled. The next test run pulls them again. Find them with `docker images`.
 11. Remove the build cache of Docker: `docker builder prune`.
@@ -155,16 +155,16 @@ These are the containers and networks that the scripts make:
 
 | Script | Name | When the script removes it |
 | --- | --- | --- |
-| `bin/test` | The container `ironbank-test-<process ID>-valkey` and the network `ironbank-test-<process ID>` | At the end, also after a failure or a stop |
-| `bin/e2e` | The container `ironbank-e2e-<process ID>` | At the end, also after a failure |
-| `bin/device` | The containers `ironbank-device-server` and `ironbank-device-proxy` | At the start of the next run. They stay after the run |
-| `docker compose` | The containers `ironbank-web-1`, `ironbank-worker-1` and `ironbank-redis-1`, the network `ironbank_default` and the volume `ironbank_data` | `docker compose down` removes the containers and the network. Only `-v` removes the volume |
+| `bin/test` | The container `tallybound-test-<process ID>-valkey` and the network `tallybound-test-<process ID>` | At the end, also after a failure or a stop |
+| `bin/e2e` | The container `tallybound-e2e-<process ID>` | At the end, also after a failure |
+| `bin/device` | The containers `tallybound-device-server` and `tallybound-device-proxy` | At the start of the next run. They stay after the run |
+| `docker compose` | The containers `tallybound-web-1`, `tallybound-worker-1` and `tallybound-redis-1`, the network `tallybound_default` and the volume `tallybound_data` | `docker compose down` removes the containers and the network. Only `-v` removes the volume |
 
-`bin/device` also keeps its certificates in `~/Library/Application Support/ironbank-device-tests`, or in the folder that `IRONBANK_DEVICE_CERTS` gives. Remove that folder only if you do not test on the phone again. With a new folder, the phone must trust a new certificate.
+`bin/device` also keeps its certificates in `~/Library/Application Support/tallybound-device-tests`, or in the folder that `TALLYBOUND_DEVICE_CERTS` gives. Remove that folder only if you do not test on the phone again. With a new folder, the phone must trust a new certificate.
 
 **Result:**
-- `docker ps -a --filter name=ironbank-` shows only its header line.
-- `docker images` does not show `ironbank-build` or `ironbank-dev`.
+- `docker ps -a --filter name=tallybound-` shows only its header line.
+- `docker images` does not show `tallybound-build` or `tallybound-dev`.
 - `git worktree list` shows only the worktrees that you use.
 
 **If it fails:**
@@ -181,7 +181,7 @@ These are the containers and networks that the scripts make:
 | Item | Approximate size |
 | --- | --- |
 | The Playwright image (`bin/e2e`) | 2.5 GB |
-| `ironbank-build`, `ironbank-dev`, `dhi.io/node:26-dev` | 300 MB to 400 MB each |
+| `tallybound-build`, `tallybound-dev`, `dhi.io/node:26-dev` | 300 MB to 400 MB each |
 | `client/node_modules` | 230 MB |
 | `docs-site/node_modules` (the build of the user guide) | 210 MB |
 | The build cache of Docker | It increases with each change to the `Dockerfile` and to the packages |

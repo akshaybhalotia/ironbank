@@ -25,13 +25,13 @@ This page gives the map of the test files and the test helpers. It tells how to 
 | `server/workspaces/test_relay.py` | The queue of changes that the server releases, invites and join requests, snapshots and the live stream |
 | `server/workspaces/test_rule_vectors.py` | The control rules of the server against `spec/vectors/rules-v1.json` |
 | `server/workspaces/test_migrations.py` | A data migration of the workspaces app (`EntityIdMigrationTests`) |
-| `server/ironbank/tests/test_wire.py` | The wire format of the server against `spec/vectors/wire-v1.json` |
-| `server/ironbank/tests/test_status.py` | `/api/v1/status`, the history of versions and the hashes of the app files |
-| `server/ironbank/tests/test_serve.py` | The Litestream config that the server makes when it starts (`ironbank/serve.py`) |
-| `server/ironbank/tests/test_app_paths.py` | Which paths get the page of the app |
-| `server/ironbank/tests/test_docs.py` | The user guide at `/docs/`: its sandbox, its headers, the redirect to the path with a slash, and its "not found" page |
-| `server/ironbank/tests/test_check_docs.py` | The check of the doc comments (`server/tools/check_docs.py`) |
-| `server/ironbank/tests/test_check_text.py` | The check of the text of the docs (`server/tools/check_text.py`), also for MDX |
+| `server/tallybound/tests/test_wire.py` | The wire format of the server against `spec/vectors/wire-v1.json` |
+| `server/tallybound/tests/test_status.py` | `/api/v1/status`, the history of versions and the hashes of the app files |
+| `server/tallybound/tests/test_serve.py` | The Litestream config that the server makes when it starts (`tallybound/serve.py`) |
+| `server/tallybound/tests/test_app_paths.py` | Which paths get the page of the app |
+| `server/tallybound/tests/test_docs.py` | The user guide at `/docs/`: its sandbox, its headers, the redirect to the path with a slash, and its "not found" page |
+| `server/tallybound/tests/test_check_docs.py` | The check of the doc comments (`server/tools/check_docs.py`) |
+| `server/tallybound/tests/test_check_text.py` | The check of the text of the docs (`server/tools/check_text.py`), also for MDX |
 | `server/push/tests.py` | Push subscriptions, reminders and their limits |
 
 ### Unit tests of the app
@@ -50,7 +50,7 @@ Each file is in `client/test/`. Most files test the module of the same name in `
 
 ### Tests that must have a server
 
-These files are in `client/test/` too, but they run only when `IRONBANK_TEST_SERVER` gives a server. `bin/e2e` gives it. Without a server, each test skips.
+These files are in `client/test/` too, but they run only when `TALLYBOUND_TEST_SERVER` gives a server. `bin/e2e` gives it. Without a server, each test skips.
 
 | File | The tests |
 | --- | --- |
@@ -62,7 +62,7 @@ These files are in `client/test/` too, but they run only when `IRONBANK_TEST_SER
 
 | File | The tests |
 | --- | --- |
-| `client/e2e/app.spec.ts` | The engine in real browsers, through the global `ironbank`, under the real content security policy. It does not use the screens |
+| `client/e2e/app.spec.ts` | The engine in real browsers, through the global `tallybound`, under the real content security policy. It does not use the screens |
 | `client/e2e/screens.spec.ts` | The app through its screens: sign-up, households, invites, passkeys, the app lock, offline use, budgets and the other screens |
 | `client/e2e/gallery.spec.ts` | The component gallery under the real content security policy |
 | `client/e2e/docs.spec.ts` | The user guide at `/docs/` with the real headers of the server: its own origin, the theme, the search, the questions and the links, the "not found" page, and the service worker of the app (Chromium only). `bin/e2e` builds the guide into `docs-site/dist/` first |
@@ -71,7 +71,7 @@ These files are in `client/test/` too, but they run only when `IRONBANK_TEST_SER
 
 | File | Helpers |
 | --- | --- |
-| `server/ironbank/testing.py` | `Member`: one user with one device. It makes keys, signs control entries and encrypts changes, as the app does. `SoftAuthenticator`: a small WebAuthn authenticator for the passkey tests. `post`: a JSON request to the API. `stale_reauth`: moves the time of the last reauth to before its limit. `invite_key`, `ms` and `MIN_KDF` |
+| `server/tallybound/testing.py` | `Member`: one user with one device. It makes keys, signs control entries and encrypts changes, as the app does. `SoftAuthenticator`: a small WebAuthn authenticator for the passkey tests. `post`: a JSON request to the API. `stale_reauth`: moves the time of the last reauth to before its limit. `invite_key`, `ms` and `MIN_KDF` |
 | `client/test/helpers.ts` | `Device`: an engine with a separate set of cookies and a separate storage in memory. The test can change its network with `rewrite`, `offline` and `failOnce`. `signedUp`, `household`, `join` and `lockedDevice` make users and workspaces. `username` makes a username from a role word. `opts` skips a test when there is no server. `SERVER`, `PASSWORD` and `jarFetch` |
 | `client/e2e/profile.ts` | `test`, with the fixture `profile()`. It opens a persistent browser profile, as a person uses. The default contexts of Playwright are like private windows, and in a private window WebKit refuses the private file system |
 
@@ -96,9 +96,9 @@ The test helpers must have doc comments, as other functions do. The test cases d
 
 **If it fails:**
 - **Lines such as `Unauthorized: /api/v1/status` show between the dots:** this is not a failure. Django writes a log line for each 4xx response, and many tests expect a refusal.
-- **The line about Litestream and the backup shows:** this is not a failure. The test of `ironbank/serve.py` writes it.
+- **The line about Litestream and the backup shows:** this is not a failure. The test of `tallybound/serve.py` writes it.
 - **`bin/test` stops before the tests with `compose.yaml does not have a dhi.io/valkey image`:** the line `image: dhi.io/valkey…` in `compose.yaml` changed its form. `bin/test` reads that line with `sed`.
-- **The test of the live stream with Valkey skips:** you used `manage.py test` without `bin/test`. Only `bin/test` sets `IRONBANK_TEST_REDIS_URL`.
+- **The test of the live stream with Valkey skips:** you used `manage.py test` without `bin/test`. Only `bin/test` sets `TALLYBOUND_TEST_REDIS_URL`.
 
 The test database is a file in `/tmp/data` in the container. The container removes it when the run stops.
 
@@ -241,17 +241,17 @@ Usernames in tests contain digits. `username` in `client/test/helpers.ts` adds t
 
 | The behavior | The layer and the file |
 | --- | --- |
-| An API endpoint, a check of the server, a model, a management command or a Celery job | A server test in the `tests.py` (or `test_<topic>.py`) of its Django app. Use `Member` from `server/ironbank/testing.py` to be a device |
+| An API endpoint, a check of the server, a model, a management command or a Celery job | A server test in the `tests.py` (or `test_<topic>.py`) of its Django app. Use `Member` from `server/tallybound/testing.py` to be a device |
 | The bytes of the wire format, or a control rule | The shared vectors. Add the case to `server/tools/make_vectors.py` or `server/tools/make_rule_vectors.py`. Generate the vectors, then run the tests on the two sides ([Changes to data and formats](data-changes.md#the-control-rules)) |
 | A content rule | `client/test/content.test.ts` |
 | A calculation or a parser in the app, with no server | The unit test of its module in `client/test/` |
 | The engine with a real server: sync, devices, invites, keys | `client/test/engine.test.ts`, with `Device`, `signedUp` and `household`. Give each test `opts`, so that it skips without a server |
 | The engine, when the server sends incorrect data | `client/test/lying_server.test.ts`, with `Device.rewrite` |
-| The engine in a real browser, without the screens | `client/e2e/app.spec.ts`, with the global `ironbank` |
+| The engine in a real browser, without the screens | `client/e2e/app.spec.ts`, with the global `tallybound` |
 | A screen, a button, a text or a flow of a person | `client/e2e/screens.spec.ts`, with `test` and `profile()` from `client/e2e/profile.ts` |
 | A component of the design system | `client/e2e/gallery.spec.ts`, and an example in `client/gallery.html` |
 | The user guide, as the server sends it | `client/e2e/docs.spec.ts` |
-| How the server sends a path | `server/ironbank/tests/test_app_paths.py` or `test_docs.py` |
+| How the server sends a path | `server/tallybound/tests/test_app_paths.py` or `test_docs.py` |
 
 **Result:** the test fails without the change of step 9 and passes with the code. `bin/docs --strict` passes, and step 7 shows `prepared`.
 

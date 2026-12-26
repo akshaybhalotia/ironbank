@@ -224,7 +224,10 @@ export async function openStorage(privateFiles: boolean): Promise<Storage> {
   if (!privateFiles) return new Storage(s, null);
   for (let attempt = 0; ; attempt++) {
     try {
-      return new Storage(s, await s.installOpfsSAHPoolVfs({name: 'ironbank'}));
+      return new Storage(
+        s,
+        await s.installOpfsSAHPoolVfs({name: 'tallybound'})
+      );
     } catch {
       // The browser refused. An example is a private window in Safari.
       if (attempt === 2) return new Storage(s, null);

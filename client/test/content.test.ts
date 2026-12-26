@@ -3879,7 +3879,7 @@ test('a settling (16): by one of its two or an earner, and as much as the transf
   assert.equal(
     v3('settle', 'create', s, none, settlingWriter(ME)),
     null,
-    'outside ironbank'
+    'outside tallybound'
   );
   assert.equal(
     v3('settle', 'create', {...s, paid_to: LEFT}, none, settlingWriter(ME)),

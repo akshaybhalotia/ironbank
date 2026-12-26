@@ -15,7 +15,7 @@ const gallery =
 // (README, "Checking the app's updates"). A fork sets its own list, or "off" to
 // remove the check. The test build gets a list that the browser tests answer.
 const listSetting =
-  process.env.IRONBANK_RELEASE_LIST ||
+  process.env.TALLYBOUND_RELEASE_LIST ||
   (gallery
     ? 'https://releases.example.test/releases.json'
     : 'https://akshaybhalotia.github.io/ironbank/releases.json');
@@ -66,9 +66,9 @@ const options: esbuild.BuildOptions = {
   // them.
   splitting: true,
   define: {
-    IRONBANK_TEST: String(gallery),
+    TALLYBOUND_TEST: String(gallery),
     RELEASE_LIST: JSON.stringify(releaseList),
-  }, // the test build (--gallery) also gives `ironbank` to the browser tests
+  }, // the test build (--gallery) also gives `tallybound` to the browser tests
 };
 
 await rm(out, {recursive: true, force: true});

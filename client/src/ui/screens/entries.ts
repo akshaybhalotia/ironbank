@@ -3,7 +3,7 @@
 // must have a connection. The spends, refunds and moves are in budget.ts.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
 import {
   type ByWhom,
@@ -681,7 +681,7 @@ export async function entrySheet(
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
           ${!e && !confirm && !forHead && may(app, 'rule') ? repeatRows(app, rep, v.date) : nothing}
         </div>${tagField(app, v, used)}</fieldset>
-        ${two ? html`<p class="help">The accounts are in different currencies, so ironbank asks for both amounts.</p>` : nothing}
+        ${two ? html`<p class="help">The accounts are in different currencies, so tallybound asks for both amounts.</p>` : nothing}
         ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}
         ${e && by ? html`<p class="help">${byLine('Added by', byWhom(e), me)}.${e.unsent ? nothing : historyLink(app, type, e.id)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
         ${app.online ? nothing : html`<p class="help">${transfer ? 'You are offline. You must have a connection to save a transfer. Save this one when you are back.' : 'You are offline. You must have a connection to save income. Save it when you are back.'}</p>`}

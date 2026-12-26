@@ -6,7 +6,7 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from ironbank import serve
+from tallybound import serve
 
 
 class LitestreamConfigTests(SimpleTestCase):
@@ -38,7 +38,7 @@ class LitestreamConfigTests(SimpleTestCase):
                 mock.patch.object(serve, "_writable", return_value=backup_writable),
             ):
                 path = serve.litestream_config(
-                    Path("/data/ironbank.sqlite3"), Path(tmp)
+                    Path("/data/tallybound.sqlite3"), Path(tmp)
                 )
                 return path.read_text() if path else None
 
@@ -46,7 +46,7 @@ class LitestreamConfigTests(SimpleTestCase):
         self.assertIn("type: file", self.config({}))
 
     def test_off_site_replaces_the_folder(self):
-        text = self.config({"LITESTREAM_REPLICA_URL": "s3://bucket/ironbank"})
+        text = self.config({"LITESTREAM_REPLICA_URL": "s3://bucket/tallybound"})
         self.assertIn("url: ${LITESTREAM_REPLICA_URL}", text)
         self.assertNotIn("type: file", text)
         self.assertEqual(text.count("- "), 2, "exactly one database and one replica")

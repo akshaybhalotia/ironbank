@@ -6,7 +6,7 @@
 // now (15a, and 5a–8a in PR 3).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {call, error, screenState, sentence} from '../util.ts';
 import {localDay, monthWord} from '../words.ts';
 import {formatAmount, parseAmount, typedAmount} from '../../money.ts';

@@ -7,8 +7,8 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 
 from accounts.models import ServerSettings, User
-from ironbank import wire
-from ironbank.testing import MIN_KDF, Member, post, stale_reauth
+from tallybound import wire
+from tallybound.testing import MIN_KDF, Member, post, stale_reauth
 
 
 class SetupAndSignupTests(TestCase):

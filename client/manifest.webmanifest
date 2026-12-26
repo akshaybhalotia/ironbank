@@ -1,6 +1,6 @@
 {
-  "name": "ironbank",
-  "short_name": "ironbank",
+  "name": "tallybound",
+  "short_name": "tallybound",
   "description": "A money diary for your household, encrypted on your own devices.",
   "start_url": "/",
   "scope": "/",

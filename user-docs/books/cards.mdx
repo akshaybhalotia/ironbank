@@ -1,6 +1,6 @@
 ---
 title: "Credit cards"
-description: "How ironbank calculates the statement, the due date and the amount left on a credit card."
+description: "How tallybound calculates the statement, the due date and the amount left on a credit card."
 ---
 
 A credit card is an account of the type **Credit card**. You can give it a statement day and a due day. Then its page shows each statement: the amount owed, the minimum due, the due date and the amount paid. Use it to pay each statement on time.
@@ -21,8 +21,8 @@ A credit card is an account of the type **Credit card**. You can give it a state
 - **The amount owed at the statement.** This is the balance of the card at the end of the statement date. It includes the balance on the day that the account starts, and each entry that is dated on or before that date. If the card holds money, the amount owed is zero, and the page shows "Nothing owed".
 - **Paid.** This is the total of the transfers into the card that are dated after the statement date. A refund on the card does not count as a payment.
 - **Left.** This is the amount owed minus the amount paid. It is never below zero.
-- **The minimum due.** ironbank does not calculate the minimum. You type it from the statement of the bank, one time for each statement. If you do not type it, the page does not show a minimum.
-- **The first statement.** ironbank shows only the statements from the day that the account starts. Before the first statement, the page shows "Its first statement is on [date]."
+- **The minimum due.** tallybound does not calculate the minimum. You type it from the statement of the bank, one time for each statement. If you do not type it, the page does not show a minimum.
+- **The first statement.** tallybound shows only the statements from the day that the account starts. Before the first statement, the page shows "Its first statement is on [date]."
 
 ## Who can do this
 
@@ -67,7 +67,7 @@ In Books, the row of the card shows "Due [date]" while an amount is left and the
 
 1. Open the card in Books.
 2. Tap **Pay it**.
-3. ironbank opens a transfer into the card, with the amount that is left. Pick the account in **From**.
+3. tallybound opens a transfer into the card, with the amount that is left. Pick the account in **From**.
 4. If necessary, change the amount or the date.
 5. Tap **Save transfer**.
 
@@ -90,7 +90,7 @@ Open the card in Books. The list **Earlier statements** is below the latest stat
 
 ## How it works with other features
 
-- **Reminders.** ironbank sends a reminder 3 days before the due date and on the due date, while an amount is left. In a household, the reminder goes to each member who can record transfers. You can turn off **Cards due** in Settings. See [Reminders](/notifications/reminders).
+- **Reminders.** tallybound sends a reminder 3 days before the due date and on the due date, while an amount is left. In a household, the reminder goes to each member who can record transfers. You can turn off **Cards due** in Settings. See [Reminders](/notifications/reminders).
 - **Spends.** A spend from the card increases the amount that you owe. See [Spends and refunds](/log/spends-and-refunds).
 - **Reconcile.** You can reconcile a card with the balance that the bank shows. See [Reconcile](/books/reconcile).
 

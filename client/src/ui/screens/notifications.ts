@@ -6,7 +6,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, deviceWord, loadOnce, screenState} from '../util.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {dayLabel, deviceIcon, initial, noteRow, wsName} from '../words.ts';
 import {approveByCode} from './devices.ts';
 

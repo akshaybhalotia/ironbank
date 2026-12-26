@@ -4,7 +4,7 @@
 // - ⌘ Enter to run the query (only the highlighted part, if there is one).
 // - Format.
 // The app loads this file only when the console opens. A deployment without
-// the console does not serve this file (IRONBANK_SQL_CONSOLE).
+// the console does not serve this file (TALLYBOUND_SQL_CONSOLE).
 
 import {
   autocompletion,

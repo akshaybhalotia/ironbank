@@ -3,7 +3,7 @@
 from django.core.cache import cache
 from django.test import TestCase
 
-from ironbank.testing import Member, SoftAuthenticator, post
+from tallybound.testing import Member, SoftAuthenticator, post
 
 
 class PasskeyTests(TestCase):

@@ -37,7 +37,7 @@ This page tells how to write doc comments and how to examine the text of the doc
 **Result:** the last lines show `Python: <n> functions, 0 without a doc comment, 0 with missing fields.` and `TypeScript: <n> functions, 0 without a doc comment, 0 with missing tags.`. The exit status is 0.
 
 **If it fails:**
-- **The check names a function that is boilerplate:** read [STYLE.md, "Which functions must have a doc comment"](../../STYLE.md#which-functions-must-have-a-doc-comment). If the function is boilerplate in that list and the check names it, the check has a bug. Correct the check and its tests (`server/ironbank/tests/test_check_docs.py`, `client/test/check_docs.test.ts`).
+- **The check names a function that is boilerplate:** read [STYLE.md, "Which functions must have a doc comment"](../../STYLE.md#which-functions-must-have-a-doc-comment). If the function is boilerplate in that list and the check names it, the check has a bug. Correct the check and its tests (`server/tallybound/tests/test_check_docs.py`, `client/test/check_docs.test.ts`).
 - **The check asks for `:returns:` for a function that gives no value:** add the return type `None` (Python) or `void` (TypeScript).
 - **`bin/docs` stops before the TypeScript part:** the Python part failed with an error. Read the error, and run `bin/run python3 tools/check_docs.py --list` alone.
 
@@ -71,7 +71,7 @@ This page tells how to write doc comments and how to examine the text of the doc
 
 ## The user guide
 
-The user guide is for the persons who use the app. Its pages are in `user-docs/`, one MDX page for each feature. Starlight builds them into static pages with a search index (`docs-site/`). The server of each copy of ironbank sends the guide of its own version at `/docs/`. In the app, the About part of Settings has the row "User guide", with the link "How to use ironbank".
+The user guide is for the persons who use the app. Its pages are in `user-docs/`, one MDX page for each feature. Starlight builds them into static pages with a search index (`docs-site/`). The server of each copy of tallybound sends the guide of its own version at `/docs/`. In the app, the About part of Settings has the row "User guide", with the link "How to use tallybound".
 
 ### Change a page of the user guide
 
@@ -105,8 +105,8 @@ The user guide is for the persons who use the app. Its pages are in `user-docs/`
 - **The build:** `npm run build` in `docs-site/` runs `pages.ts`, then `astro build`, with the telemetry of Astro off. `pages.ts` copies the pages into `docs-site/src/content/docs/`, which git does not track. The output is in `docs-site/dist/`.
 - **The values of the build** come from the environment. `docs-site/astro.config.mjs` lists them: `DOCS_BASE`, `DOCS_SITE`, `PUBLIC_DOCS_VERSION`, `PUBLIC_DOCS_VERSIONS` and `PUBLIC_DOCS_HOME`.
 - **The image:** the `docs` stage of the `Dockerfile` builds the guide. The `runtime` stage copies `docs-site/dist/` to `/docs-site/dist/`. The `docs-out` stage holds only the built pages, for `docker build --target docs-out --output <folder>`.
-- **The version line:** in the image, it names the version (`IRONBANK_VERSION`). If `IRONBANK_REPO` is set, it also links to `https://<owner>.github.io/<repo>/`, the guides of all versions. A local build shows "a build of ironbank that is not a release".
-- **The server:** `SendFiles` (`server/ironbank/middleware.py`) sends the files from `DOCS_DIR`. `docs_headers` (`server/ironbank/settings.py`) adds the `Content-Security-Policy` `DOCS_CSP` and `Access-Control-Allow-Origin: *`. A path in `/docs/` that the guide does not have gets the "not found" page of the guide (`docs_missing`).
+- **The version line:** in the image, it names the version (`TALLYBOUND_VERSION`). If `TALLYBOUND_REPO` is set, it also links to `https://<owner>.github.io/<repo>/`, the guides of all versions. A local build shows "a build of tallybound that is not a release".
+- **The server:** `SendFiles` (`server/tallybound/middleware.py`) sends the files from `DOCS_DIR`. `docs_headers` (`server/tallybound/settings.py`) adds the `Content-Security-Policy` `DOCS_CSP` and `Access-Control-Allow-Origin: *`. A path in `/docs/` that the guide does not have gets the "not found" page of the guide (`docs_missing`).
 - **The sandbox:** `DOCS_CSP` starts with `sandbox allow-scripts`. Thus the browser gives the guide an origin of its own. Scripts of the guide cannot read the keys and the data of the app, and its requests do not send the session cookie. Do not add `allow-same-origin`.
 - **The service worker** of the app does not answer for `/docs/` (`client/src/sw.ts`). Thus the browser gets the guide, not the page of the app.
 
@@ -137,7 +137,7 @@ The source of GitHub Pages is "GitHub Actions". The `gh-pages` branch only holds
 1. Build the site into a folder that git does not track: `python3 -I .github/scripts/build_pages.py --repo akshaybhalotia/ironbank --out <site> --cache <cache>`.
 2. Read the last lines. They give the versions, the target of the root page and the number of releases in the list.
 3. Look at `<site>/versions.json` and `<site>/index.html`.
-4. To see the pages, serve the folder at the path of the repository. For example, make the folder `<root>/ironbank/`, copy `<site>` into it, and run `python3 -m http.server -d <root> 8001`. Then open `http://localhost:8001/ironbank/`.
+4. To see the pages, serve the folder at the path of the repository. For example, make the folder `<root>/tallybound/`, copy `<site>` into it, and run `python3 -m http.server -d <root> 8001`. Then open `http://localhost:8001/tallybound/`.
 
 **Result:** the site has a folder for each tag with a `docs-out` stage, and `next/`. The version menu lists them.
 
@@ -152,9 +152,9 @@ When you change an item in the first column, change the docs in the second colum
 
 | You change | Change these docs |
 | --- | --- |
-| `compose.yaml`, a setting in `server/ironbank/settings.py` that a server owner sets, or `.github/workflows/release.yml` | [README, "Settings"](../../README.md#settings), [DEPLOYING.md](../../DEPLOYING.md) and [RELEASING.md](../../RELEASING.md) ([CONTRIBUTING.md](../../CONTRIBUTING.md#what-should-i-know-before-i-get-started)) |
+| `compose.yaml`, a setting in `server/tallybound/settings.py` that a server owner sets, or `.github/workflows/release.yml` | [README, "Settings"](../../README.md#settings), [DEPLOYING.md](../../DEPLOYING.md) and [RELEASING.md](../../RELEASING.md) ([CONTRIBUTING.md](../../CONTRIBUTING.md#what-should-i-know-before-i-get-started)) |
 | A management command | [README, "Server admin commands"](../../README.md#server-admin-commands) and [Operate a server](operations.md) |
-| The backup, the restore or `server/ironbank/serve.py` | [README, "Backups"](../../README.md#backups), [DEPLOYING.md](../../DEPLOYING.md) and [Operate a server](operations.md) |
+| The backup, the restore or `server/tallybound/serve.py` | [README, "Backups"](../../README.md#backups), [DEPLOYING.md](../../DEPLOYING.md) and [Operate a server](operations.md) |
 | The wire format, the control rules or the encryption | [protocol.md](../../protocol.md), and the vectors in `spec/vectors/` ([Changes to data and formats, "The wire format"](data-changes.md#the-wire-format)) |
 | The content rules | `RULES_VERSION` and the rules version in protocol.md ([Changes to data and formats, "The content rules"](data-changes.md#the-content-rules)) |
 | The threat model, or what the server can see | [protocol.md](../../protocol.md#threat-model) and [SECURITY.md](../../SECURITY.md) |

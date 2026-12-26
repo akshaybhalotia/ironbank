@@ -1,5 +1,5 @@
 [project]
-name = "ironbank-server"
+name = "tallybound-server"
 version = "0"  # the release tag is the version; this project is never built as a package
 requires-python = ">=3.15"
 # Top-level dependencies; uv.lock pins the full set.
@@ -55,12 +55,12 @@ select = [
 max-doc-length = 79
 
 [tool.ruff.lint.isort]
-known-first-party = ["ironbank"]
+known-first-party = ["tallybound"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests and test helpers use assert, fixed example secrets and subprocesses by design.
 "**/test*.py" = ["S101", "S105", "S106", "S603"]
-"ironbank/testing.py" = ["S101"]
+"tallybound/testing.py" = ["S101"]
 
 [tool.ty.src]
 exclude = ["**/migrations/"]

@@ -6,7 +6,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, day, error, loadOnce, screenState, sentence} from '../util.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {deviceIcon as icon, lastUsed, since} from '../words.ts';
 import {codeSheet} from './settings.ts';
 import * as readers from '../../check.ts';
@@ -139,7 +139,7 @@ function reportLost(app: App, d: Device): void {
       }, 'Type your password to report a device lost.');
     };
     return html`<h2 class="title small">Report ${d.name} lost?</h2>
-      <p>ironbank signs it out immediately. ironbank also replaces your keys, and each of your workspaces gets new keys. Thus, the device cannot read the data that members add after this.</p>
+      <p>tallybound signs it out immediately. tallybound also replaces your keys, and each of your workspaces gets new keys. Thus, the device cannot read the data that members add after this.</p>
       <p class="dim">What it saved before stays on it. Your other devices will ask you to unlock them again, and you will get a new recovery code.</p>
       <form @submit=${submit} novalidate>
         <div class="group"><label class="field"><span>Your password, to lock your new keys</span><input name="password" type="password" autocomplete="current-password" required autofocus></label></div>

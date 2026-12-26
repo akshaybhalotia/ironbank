@@ -10,15 +10,15 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import Device, ServerVersion
-from ironbank import about, serve, settings, treehash
-from ironbank.testing import Member, post
+from tallybound import about, serve, settings, treehash
+from tallybound.testing import Member, post
 
 RELEASE = {
     "version": "v1.4.0",
     "commit": "9105d66" + "0" * 33,
     "built": "2026-12-24T10:00:00+00:00",
-    "image": "ghcr.io/owner/ironbank",
-    "repo": "owner/ironbank",
+    "image": "ghcr.io/owner/tallybound",
+    "repo": "owner/tallybound",
 }
 
 
@@ -78,13 +78,13 @@ class StatusTests(TestCase):
             s["image"],
             {
                 # The release tags images without the "v" of the version.
-                "name": "ghcr.io/owner/ironbank:1.4.0",
+                "name": "ghcr.io/owner/tallybound:1.4.0",
                 "find_digest": (
-                    "docker buildx imagetools inspect ghcr.io/owner/ironbank:1.4.0"
+                    "docker buildx imagetools inspect ghcr.io/owner/tallybound:1.4.0"
                 ),
                 "verify": (
-                    "gh attestation verify oci://ghcr.io/owner/ironbank:1.4.0 "
-                    "--repo owner/ironbank"
+                    "gh attestation verify oci://ghcr.io/owner/tallybound:1.4.0 "
+                    "--repo owner/tallybound"
                 ),
             },
         )
@@ -168,7 +168,7 @@ class StatusTests(TestCase):
             )
             for text, origin in (
                 (
-                    "https://owner.github.io/ironbank/releases.json\n",
+                    "https://owner.github.io/tallybound/releases.json\n",
                     "https://owner.github.io",
                 ),
                 ("", None),

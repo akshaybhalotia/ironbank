@@ -57,7 +57,7 @@ test("file names from a workspace's name", () => {
   assert.equal(slug('///'), 'export');
   assert.equal(
     fileName('Home', '2026-12-23', 'zip'),
-    'ironbank-Home-2026-12-23.zip'
+    'tallybound-Home-2026-12-23.zip'
   );
 });
 

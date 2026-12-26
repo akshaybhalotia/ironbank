@@ -20,11 +20,11 @@ This page follows the data from a tap on a screen to the server and to the other
  page (screens)            database worker                  server                    other devices
  ui/screens/*.ts  ─call─▶  worker.ts ─▶ engine.ts  ─HTTPS─▶  Django (web)  ─stream─▶  engine.ts
  ui/util.ts                 storage.ts (SQLite)              SQLite + Litestream       workspace.ts
- ironbank.ts     ◀─event─   workspace.ts, rules.ts,          Valkey (live, queue)
+ tallybound.ts     ◀─event─   workspace.ts, rules.ts,          Valkey (live, queue)
                             content.ts, wire.ts              Celery (worker)  ─push─▶  sw.ts
 ```
 
-- **The page** draws the screens. It never holds keys and never sends data to the server. It sends its calls to the engine through `client/src/ironbank.ts`.
+- **The page** draws the screens. It never holds keys and never sends data to the server. It sends its calls to the engine through `client/src/tallybound.ts`.
 - **The database worker** (`client/src/worker.ts`) runs the engine. Each tab has one. One tab has a Web Lock, and the worker of that tab holds the databases and connects to the server. The workers of other tabs send their calls to it through a `BroadcastChannel`.
 - **The server** keeps the log of each workspace, the sealed keys, the queue and the sealed messages for push. It reads only the parts that [protocol.md, "What the server admin can still see and do"](../../protocol.md#what-the-server-admin-can-still-see-and-do) lists.
 - **Valkey** carries the live messages between the web processes, and it is the queue of Celery. It holds no data that you must keep.
@@ -34,7 +34,7 @@ This page follows the data from a tap on a screen to the server and to the other
 
 Example: a member records a spend.
 
-1. **The screen** uses a method of the engine through the function `call` in `client/src/ui/util.ts`. The call goes to `client/src/ironbank.ts`, which sends it to the database worker of the tab.
+1. **The screen** uses a method of the engine through the function `call` in `client/src/ui/util.ts`. The call goes to `client/src/tallybound.ts`, which sends it to the database worker of the tab.
 2. **The database worker** (`client/src/worker.ts`) accepts only the methods in `CALLS`. If this tab does not have the lock, the worker sends the call to the worker of the tab that has the lock.
 3. **The engine** (`Engine.write` in `client/src/engine.ts`) examines the change before it records it:
    - The role of the member must let the member make the change (`client/src/rules.ts`).
@@ -56,7 +56,7 @@ Example: a member records a spend.
 1. **The view** `workspace_log` (`server/workspaces/views.py`) makes sure that the user is a member. It also makes sure that each entry comes from this user and from the device of this session.
 2. **`append`** (`server/workspaces/log.py`) does all of the next steps in one transaction. SQLite gets the write lock at the start (`IMMEDIATE`). Thus two processes never give the same `seq`, and no `seq` is missing.
 3. **For each entry,** the server does these checks:
-   - The `rules` number of the change must be between `MIN_RULES_VERSION` and `MAX_RULES_VERSION` (`server/ironbank/settings.py`).
+   - The `rules` number of the change must be between `MIN_RULES_VERSION` and `MAX_RULES_VERSION` (`server/tallybound/settings.py`).
    - The control rules and rules 1 to 3 (`server/workspaces/projection.py`): the device, the author and the scope, the epoch, the `device_seq`, and a repeated `change_id`.
    - A control entry for a sensitive action (D6) must come from a session that gave the password or a passkey in the last 5 minutes.
    - The server cannot read the content. Thus it does not examine rule 4.
@@ -64,7 +64,7 @@ Example: a member records a spend.
 5. **If all entries are correct,** the server writes them with their `seq`. Then it does the side effects:
    - It changes the memberships and keeps the sealed keys.
    - It sends the notifications for the events that it can see (`server/push/alerts.py`).
-   - After the commit, it publishes a live message on the channel of each member, through Valkey (`server/ironbank/live.py`).
+   - After the commit, it publishes a live message on the channel of each member, through Valkey (`server/tallybound/live.py`).
 6. **The response** gives the `seq` of each entry. The engine removes the changes from the outbox.
 
 ## Other devices get the change
@@ -108,7 +108,7 @@ There are two types of notification.
 1. **The device writes the message** with no text: the sender, the time and what occurred. The sender signs it, and the device seals it to the notification key of the recipient.
 2. **The device posts it** to `POST /api/v1/reminders`, with the time to send it. The server keeps it as a `Reminder` row.
 3. **Each 15 seconds,** the Celery beat runs `send_due_reminders` (`server/push/tasks.py`). It wraps each due message in Web Push encryption (`server/push/send.py`) and sends it to each push subscription of the recipient.
-4. **The service worker** gets the push. It holds no keys. If a window of ironbank is open, the service worker gives the message to that window. The app in the window opens it, examines the signature, and writes the words from its own copy of the data.
+4. **The service worker** gets the push. It holds no keys. If a window of tallybound is open, the service worker gives the message to that window. The app in the window opens it, examines the signature, and writes the words from its own copy of the data.
 5. **If no window is open,** the service worker shows a general text.
 
 [protocol.md, "Push notifications"](../../protocol.md#push-notifications) gives the rules, and [Find the cause of a problem, "Push and reminders"](debugging.md#push-and-reminders) tells how to find a problem.
@@ -139,7 +139,7 @@ These flows go through `server/accounts/` and the engine sections "Sign-up and s
 ## The files of the app and updates
 
 1. **The build** (`client/build.ts`) writes the app into `client/dist/`. The service worker that it writes holds the SHA-256 of each file.
-2. **The server sends the files** from that folder, through whitenoise. A path that has no period gets the page of the app, but not a path in `/api/`, `/assets/` or `/gallery/` (`server/ironbank/urls.py`).
+2. **The server sends the files** from that folder, through whitenoise. A path that has no period gets the page of the app, but not a path in `/api/`, `/assets/` or `/gallery/` (`server/tallybound/urls.py`).
 3. **The service worker** keeps the files on the device. It refuses a file that does not agree with its hash.
 4. **A new version** waits until a person reloads. Before that, the app looks for the hash of the new service worker in the list of releases (`client/src/appcheck.ts`, `client/src/ui/updates.ts`).
 

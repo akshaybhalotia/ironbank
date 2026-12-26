@@ -14,16 +14,16 @@ An export is a copy of a workspace in a file that you keep. Use it as your own b
 
 | Button | What the file holds | File |
 | --- | --- | --- |
-| **CSV files** | A zip with 5 CSV files: the entries, the accounts, the budget heads, the months, and the entries in the form that [Import](/books/import) reads | `ironbank-<workspace>-<date>.zip` |
-| **JSON** | Each record that you can see, with its history | `ironbank-<workspace>-<date>.json` |
-| **A database file** | Plain tables for an SQL tool. It has no keys and no history. | `ironbank-<workspace>-<date>.sqlite` |
+| **CSV files** | A zip with 5 CSV files: the entries, the accounts, the budget heads, the months, and the entries in the form that [Import](/books/import) reads | `tallybound-<workspace>-<date>.zip` |
+| **JSON** | Each record that you can see, with its history | `tallybound-<workspace>-<date>.json` |
+| **A database file** | Plain tables for an SQL tool. It has no keys and no history. | `tallybound-<workspace>-<date>.sqlite` |
 
 The CSV files use UTF-8. Amounts are decimal numbers, for example `1500.00`. If a text in a cell starts with `=`, `+`, `-` or `@`, the file puts `'` before it. Thus, a spreadsheet does not run the text as a formula.
 
 The tables of the database file are the same as the tables of the [SQL console](/analytics/sql-console).
 
 :::note
-ironbank cannot import an export back into a workspace. Keep your exports as a copy that you can read. To start a workspace again, ironbank has [Import](/books/import) for entries from a CSV file.
+tallybound cannot import an export back into a workspace. Keep your exports as a copy that you can read. To start a workspace again, tallybound has [Import](/books/import) for entries from a CSV file.
 :::
 
 ## Who can do this
@@ -49,7 +49,7 @@ You can export offline. The note that you made an export goes to the server when
 
 ### The monthly export reminder
 
-On the first day of each month of a workspace, ironbank reminds the earners to export the workspace. In your personal workspace, it reminds you. The reminder stops for that month when a member exports the workspace.
+On the first day of each month of a workspace, tallybound reminds the earners to export the workspace. In your personal workspace, it reminds you. The reminder stops for that month when a member exports the workspace.
 
 When the reminder is due, the **Export** screen shows "This month's reminder: an export keeps a copy of [workspace] where you choose." It also shows these buttons:
 
@@ -93,7 +93,7 @@ The snooze and the stop are for you only, on all your devices. You must be onlin
 
 </details>
 <details>
-<summary>{"Backups says \"ironbank reminds only earners\"."}</summary>
+<summary>{"Backups says \"tallybound reminds only earners\"."}</summary>
 
   Your role in this workspace is not earner. Thus, you do not get the reminder for this workspace.
 
@@ -101,6 +101,6 @@ The snooze and the stop are for you only, on all your devices. You must be onlin
 <details>
 <summary>{"Can I restore a workspace from an export?"}</summary>
 
-  No. ironbank cannot read an export back into a workspace. The server keeps the workspace, and each device keeps a copy. An export is a copy for you to keep and read.
+  No. tallybound cannot read an export back into a workspace. The server keeps the workspace, and each device keeps a copy. An export is a copy for you to keep and read.
 
 </details>

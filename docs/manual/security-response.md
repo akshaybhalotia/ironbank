@@ -1,6 +1,6 @@
 # Leaks, vulnerabilities and attacks
 
-This page is for maintainers and server owners. It tells what to do when a secret leaks, when a person reports a vulnerability, or when a dependency has an advisory. It also tells what to do for a lost device, a server that a person attacked, and a bad release. [SECURITY.md](../../SECURITY.md) tells reporters how to send a report. [protocol.md, "Threat model"](../../protocol.md#threat-model) tells what ironbank protects.
+This page is for maintainers and server owners. It tells what to do when a secret leaks, when a person reports a vulnerability, or when a dependency has an advisory. It also tells what to do for a lost device, a server that a person attacked, and a bad release. [SECURITY.md](../../SECURITY.md) tells reporters how to send a report. [protocol.md, "Threat model"](../../protocol.md#threat-model) tells what tallybound protects.
 
 - [A leaked secret](#a-leaked-secret)
 - [A vulnerability report](#a-vulnerability-report)
@@ -64,7 +64,7 @@ GitHub makes a new `GITHUB_TOKEN` for each job, and the token stops at the end o
 
 **Before you start:** a shell on the server, and a message for the persons who use the server.
 
-These are the effects of a new key ([`server/ironbank/instance_secrets.py`](../../server/ironbank/instance_secrets.py), [`server/push/vapid.py`](../../server/push/vapid.py)):
+These are the effects of a new key ([`server/tallybound/instance_secrets.py`](../../server/tallybound/instance_secrets.py), [`server/push/vapid.py`](../../server/push/vapid.py)):
 - **`DJANGO_SECRET_KEY`** (`django_secret_key`): all persons are signed out, and they sign in again. Each device keeps its data.
 - **`VAPID_PRIVATE_KEY`** (`vapid_private.pem`): the push subscriptions do not operate. Each person turns notifications off and then on again, on each device.
 - **`salt_key`:** persons see no change. With the leaked key, a person can find which usernames are not on the server.
@@ -137,7 +137,7 @@ The repository is public. When a person pushes a commit, clones, forks and cache
 **If it fails:**
 - **The correction changes the wire format or the rules:** the release must be compatible. If not, it must be a major version ([RELEASING.md, "Choose the version"](../../RELEASING.md#choose-the-version)).
 - **A different person published the details first:** release the correction immediately, and publish the advisory at the same time.
-- **The problem is in a dependency, not in ironbank:** see [An advisory for a dependency](#an-advisory-for-a-dependency). Tell the reporter to report it to that project.
+- **The problem is in a dependency, not in tallybound:** see [An advisory for a dependency](#an-advisory-for-a-dependency). Tell the reporter to report it to that project.
 
 ## An advisory for a dependency
 
@@ -207,7 +207,7 @@ The lost device keeps the data that it saved before this point, unless it connec
 3. Keep a copy of the data folder in `<record folder>`, for the analysis. Do not start a server from this copy.
 4. Write down the image that ran: `docker compose images`.
 5. Find how the attacker got access. Correct that cause before you start a new server.
-6. On the clean machine, download `compose.yaml` from the tag of the last release. Set `IRONBANK_VERSION` to that version.
+6. On the clean machine, download `compose.yaml` from the tag of the last release. Set `TALLYBOUND_VERSION` to that version.
 7. Make sure that the image is the published image ([Examine the crypto, the protocol and a release, "A release image"](auditing.md#a-release-image)).
 8. Copy the database from the record folder, but not the `secrets` folder. The new server makes new keys.
 9. Start the server: `docker compose up -d`.
@@ -224,7 +224,7 @@ Tell each person these steps:
 
 **If it fails:**
 - **The hash of `sw.js` is not in the list:** the server does not send the published app. Stop it, and do steps 6 to 10 again.
-- **The cause was a vulnerability in ironbank:** do the steps in [A vulnerability report](#a-vulnerability-report).
+- **The cause was a vulnerability in tallybound:** do the steps in [A vulnerability report](#a-vulnerability-report).
 
 ## A bad release
 

@@ -496,7 +496,7 @@ wheels = [
 ]
 
 [[package]]
-name = "ironbank-server"
+name = "tallybound-server"
 version = "0"
 source = { virtual = "." }
 dependencies = [

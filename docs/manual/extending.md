@@ -1,6 +1,6 @@
 # Add a new part
 
-This page tells how to add a new part to ironbank. The sections below give each type of part. Each section gives a commit that did the same work before. It also gives the files that a change touches, in sequence, with the tests and the docs.
+This page tells how to add a new part to tallybound. The sections below give each type of part. Each section gives a commit that did the same work before. It also gives the files that a change touches, in sequence, with the tests and the docs.
 
 - [Before you add a part](#before-you-add-a-part)
 - [A screen](#a-screen)
@@ -51,12 +51,12 @@ To see a precedent, run `git show --stat <commit>`. Then read the diff of each f
 **Result:** the path opens the screen in the app, also after a reload. The browser test passes in the 3 browsers.
 
 **If it fails:**
-- **A reload of the path gives 404:** the server sends the page of the app only for a path with no dot that does not start with `api/`, `assets/`, `gallery/` or `docs` (`server/ironbank/urls.py`). Use a path with no dot.
+- **A reload of the path gives 404:** the server sends the page of the app only for a path with no dot that does not start with `api/`, `assets/`, `gallery/` or `docs` (`server/tallybound/urls.py`). Use a path with no dot.
 - **The engine refuses the method with an error:** the method is not in `CALLS` in `client/src/worker.ts`.
 - **The gallery test or the console shows a CSP error:** the screen has a `style=""` attribute or a `data:` URL. Set a value that changes at run time through `element.style`.
 - **A different test fails after you add a link:** a test finds links by a part of their name. Give the new link a name that does not contain the name of a different link ([STYLE.md, "Product copy"](../../STYLE.md#product-copy)).
 
-The types of `call` come from the engine: `client/src/ironbank.ts` makes them from the public methods of `Engine`. Thus you do not write a type for a new method.
+The types of `call` come from the engine: `client/src/tallybound.ts` makes them from the public methods of `Engine`. Thus you do not write a type for a new method.
 
 ## A record type
 
@@ -70,7 +70,7 @@ The types of `call` come from the engine: `client/src/ironbank.ts` makes them fr
 
 **Steps:**
 1. Add the type to `ENTITIES` in `client/src/content.ts`, with `since` set to the new version, its fields and its `check`.
-2. Increase `RULES_VERSION` in `client/src/content.ts` and `MAX_RULES_VERSION` in `server/ironbank/settings.py` to the same number.
+2. Increase `RULES_VERSION` in `client/src/content.ts` and `MAX_RULES_VERSION` in `server/tallybound/settings.py` to the same number.
 3. If the type is an entry, add it to the lists of `content.ts` that apply, for example `ENTRY_TYPES`, `ALERTED_ENTRY_TYPES` and `RESTORABLE`.
 4. If spenders can write the type, add its scopes to `SPENDER_SCOPES` in `client/src/rules.ts` and to `ROLE_PRESETS` in `server/workspaces/projection.py`.
 5. If you changed the scopes, write the rule vectors again: `bin/run python3 -m tools.make_rule_vectors`.
@@ -102,15 +102,15 @@ The types of `call` come from the engine: `client/src/ironbank.ts` makes them fr
 **Before you start:** make sure that the server can do the work with only the envelope and metadata. The server never reads content ([protocol.md, "What the server admin can still see and do"](../../protocol.md#what-the-server-admin-can-still-see-and-do)).
 
 **Steps:**
-1. Write the view in `server/<app>/views.py` with the decorator `@api(methods=(...))` from `server/ironbank/http.py`.
+1. Write the view in `server/<app>/views.py` with the decorator `@api(methods=(...))` from `server/tallybound/http.py`.
 2. Keep `auth=True`, unless the endpoint is for a person who is not signed in.
-3. Read each field of the body with `field()` or `key32()` from `server/ironbank/http.py`.
+3. Read each field of the body with `field()` or `key32()` from `server/tallybound/http.py`.
 4. For a workspace, get the membership first with `_membership` (`server/workspaces/views.py`).
 5. For a sensitive action, use `require_recent_reauth` (`server/accounts/views.py`) ([protocol.md, "D6"](../../protocol.md#d6-sensitive-actions-need-the-password-or-a-passkey-again)).
 6. For an endpoint that a person can use to try many values, add `rate_limit` with a new bucket name.
 7. Raise `ApiError(status, code, message)` for each error, with a stable code and a message in STE.
-8. Add the path to `server/<app>/urls.py`. All the paths of the API start with `api/v1/` (`server/ironbank/urls.py`).
-9. Add server tests in `server/<app>/tests.py`. Use the `Member` class and `post` from `server/ironbank/testing.py`.
+8. Add the path to `server/<app>/urls.py`. All the paths of the API start with `api/v1/` (`server/tallybound/urls.py`).
+9. Add server tests in `server/<app>/tests.py`. Use the `Member` class and `post` from `server/tallybound/testing.py`.
 10. Test the refusals: a user who is not signed in (`not_signed_in`), a user who is not a member, and `reauth_required` with `stale_reauth`.
 11. To test CSRF, use a test client with `enforce_csrf_checks=True`, as `server/accounts/test_devices.py` does.
 12. In the engine, send the request with `this.post(...)` or through `this.api` (`client/src/api.ts`). Use `upload` and `download` of `Api` for a file.
@@ -172,10 +172,10 @@ There are two types of notification. Select the type from what the server can se
 5. Add a unit test of the words in `client/test/`, and an engine test that the recipient gets the alert.
 6. Do the check by hand on a phone, with `send_due_reminders` ([TESTING.md, "Sealed alerts"](../../TESTING.md#sealed-alerts)).
 
-**Result:** the recipient sees the words when an ironbank window is open. With no window open, the phone shows the general text of the service worker.
+**Result:** the recipient sees the words when a tallybound window is open. With no window open, the phone shows the general text of the service worker.
 
 **If it fails:**
-- **The phone shows the general text:** no ironbank window was open to decrypt the alert, or the alert was a replay. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
+- **The phone shows the general text:** no tallybound window was open to decrypt the alert, or the alert was a replay. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
 - **The recipient gets nothing:** the recipient has no device that can get push, or the server did not get the alerts. Read [Find the cause of a problem, "Push and reminders"](debugging.md#push-and-reminders).
 
 ## A background job
@@ -187,8 +187,8 @@ There are two types of notification. Select the type from what the server can se
 **Before you start:** the job must be safe to run two times. It must work in batches if it can find many rows.
 
 **Steps:**
-1. Write the job in `server/<app>/tasks.py` as a function with `@shared_task`. Celery finds `tasks.py` in each app (`server/ironbank/celery.py`).
-2. Add an entry to `CELERY_BEAT_SCHEDULE` in `server/ironbank/settings.py`, with the dotted name of the task and the interval in seconds.
+1. Write the job in `server/<app>/tasks.py` as a function with `@shared_task`. Celery finds `tasks.py` in each app (`server/tallybound/celery.py`).
+2. Add an entry to `CELERY_BEAT_SCHEDULE` in `server/tallybound/settings.py`, with the dotted name of the task and the interval in seconds.
 3. Write a server test that runs the function directly, as `test_finished_requests_are_pruned_long_after` in `server/workspaces/test_relay.py` does.
 4. Run `bin/test`.
 
@@ -223,14 +223,14 @@ In the tests, and in a server without `REDIS_URL`, Celery runs each task in the 
 
 ## A setting
 
-**Precedents:** `cf1ec92` (`IRONBANK_SQL_CONSOLE`), `9192605` (`IRONBANK_DATA_PATH` and `IRONBANK_BIND_ADDRESS` in `compose.yaml`), `fa62ffc` (`VAPID_SUBJECT`).
+**Precedents:** `cf1ec92` (`TALLYBOUND_SQL_CONSOLE`), `9192605` (`TALLYBOUND_DATA_PATH` and `TALLYBOUND_BIND_ADDRESS` in `compose.yaml`), `fa62ffc` (`VAPID_SUBJECT`).
 
 **Goal:** give server owners a setting, with a default that is correct for most servers.
 
 **Before you start:** make sure that a setting is necessary. A server owner can set each setting incorrectly.
 
 **Steps:**
-1. Read the environment variable in `server/ironbank/settings.py`, with a default: `os.environ.get("<NAME>", "<default>")`.
+1. Read the environment variable in `server/tallybound/settings.py`, with a default: `os.environ.get("<NAME>", "<default>")`.
 2. For a yes or no value, use the form of the other settings: `.lower() == "true"`.
 3. If the app must know the value, add it to the response of `setup` in `server/accounts/views.py`.
 4. Test each value with `override_settings` in the server tests.
@@ -238,7 +238,7 @@ In the tests, and in a server without `REDIS_URL`, Celery runs each task in the 
 6. Look at `compose.yaml`. The `web` and `worker` services get each variable of `.env` through `env_file`. Change `compose.yaml` only if Compose itself uses the value, for example in `ports` or `volumes`.
 7. Add a row to the table in [README.md, "Settings"](../../README.md#settings): the name, the default and what it does.
 8. If a server owner must do a step, change DEPLOYING.md and put the step first in the `CHANGELOG.md` line.
-9. Run `bin/lint`. It runs `manage.py check --deploy` with `IRONBANK_URL=https://ironbank.example.test`.
+9. Run `bin/lint`. It runs `manage.py check --deploy` with `TALLYBOUND_URL=https://tallybound.example.test`.
 10. Run `bin/test`, and start the full stack with the setting: `docker compose up -d --build`.
 
 **Result:** the server starts with the default and with the new value. The README table lists the setting.

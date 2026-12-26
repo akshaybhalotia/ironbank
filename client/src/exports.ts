@@ -87,7 +87,7 @@ export function slug(name: string): string {
  * @returns The file name.
  */
 export const fileName = (name: string, day: string, ext: string): string =>
-  `ironbank-${slug(name)}-${day}.${ext}`;
+  `tallybound-${slug(name)}-${day}.${ext}`;
 
 // The table for CRC-32.
 const CRC = (() => {

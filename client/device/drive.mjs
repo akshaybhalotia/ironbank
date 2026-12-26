@@ -83,7 +83,7 @@ async function visibleTab() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const c = await visibleTab();
 await c.send("Page.navigate", { url: `${base}/` });
-for (let i = 0; i < 60; i++) { await sleep(500); if (await c.value("document.readyState === 'complete' && typeof ironbank !== 'undefined'").catch(() => false)) break; }
+for (let i = 0; i < 60; i++) { await sleep(500); if (await c.value("document.readyState === 'complete' && typeof tallybound !== 'undefined'").catch(() => false)) break; }
 // Load the test build each time. Thus remove the service workers and the
 // caches, so that no copy from the service worker stays.
 await c.value(`(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); })(), 0`);

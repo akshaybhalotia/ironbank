@@ -20,7 +20,7 @@ from pathlib import Path
 import cbor2
 from nacl import bindings, public, signing
 
-from ironbank import wire
+from tallybound import wire
 from workspaces import projection
 
 OUT = Path(__file__).resolve().parents[2] / "spec" / "vectors" / "rules-v1.json"
@@ -1252,7 +1252,7 @@ def main():
         # (review C.2.1).
         "derived_scopes": {t: list(x) for t, x in projection.DERIVED.items()},
         "codes": CODES,
-        "format": "ironbank rule vectors v1",
+        "format": "tallybound rule vectors v1",
         "note": (
             "Bytes are hex. Apply entries in order with seq = index + 1; an "
             "invalid entry is ignored and the rest carry on. expect is 'accept' "

@@ -5,7 +5,7 @@ import {Api, type Fetch, type Json} from '../src/api.ts';
 import {Engine} from '../src/engine.ts';
 import {openStorage, type Storage} from '../src/storage.ts';
 
-export const SERVER = process.env.IRONBANK_TEST_SERVER ?? '';
+export const SERVER = process.env.TALLYBOUND_TEST_SERVER ?? '';
 
 /**
  * Make a fetch that keeps cookies, as a browser keeps them for each site.

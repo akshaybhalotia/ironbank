@@ -5,7 +5,7 @@
 // The histories of accounts are only to read.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {call, error, loadOnce, screenState, sentence} from '../util.ts';
 import {changeWhy, day, initial, isoDay} from '../words.ts';
 import {may, meHex} from './entries.ts';

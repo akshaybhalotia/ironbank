@@ -15,7 +15,7 @@ import {
   saved,
   screenState,
 } from '../util.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {strength} from '../lazy.ts';
 import {makePasskey, passkeysWork} from '../passkey.ts';
 import {signOut} from './sheets.ts';
@@ -340,7 +340,7 @@ export function settings(app: App): TemplateResult {
     </div>
     ${error(app.error)}
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${() => signOut(app)}>Sign out of this ${deviceWord()}</button>
-    <p class="note">First, ironbank sends anything that is not synced. Then it erases the data on this ${deviceWord()}. Everything that is synced stays on the server.</p>`;
+    <p class="note">First, tallybound sends anything that is not synced. Then it erases the data on this ${deviceWord()}. Everything that is synced stays on the server.</p>`;
 }
 
 /**
@@ -361,17 +361,17 @@ function about(app: App): TemplateResult {
   const line = !hasList()
     ? 'Not checked: this build has no list of releases'
     : c?.state === 'release'
-      ? `ironbank ${c.version}: a published release, checked ${day(Date.parse(kept?.at ?? ''))}`
+      ? `tallybound ${c.version}: a published release, checked ${day(Date.parse(kept?.at ?? ''))}`
       : c?.state === 'not-release'
         ? 'A build that is not a published release'
         : c?.state === 'unchecked'
-          ? 'Not checked: ironbank could not get the list of releases'
+          ? 'Not checked: tallybound could not get the list of releases'
           : 'Not checked';
   const warned = lastWarned();
   return html`<p class="day">About</p>
     <div class="group">
       <div class="kv"><span>This version</span><span class="dim">${k === undefined ? '…' : line}</span></div>
-      <div class="kv"><span>User guide</span><a class="link" href="/docs/" target="_blank" rel="noopener">How to use ironbank</a></div>
+      <div class="kv"><span>User guide</span><a class="link" href="/docs/" target="_blank" rel="noopener">How to use tallybound</a></div>
       ${
         hasList()
           ? html`<div class="field"><label class="field switch"><span>Check updates</span><input type="checkbox" role="switch" .checked=${checksOn()}
@@ -379,7 +379,7 @@ function about(app: App): TemplateResult {
           setChecks(readers.elementOf(e.target, HTMLInputElement).checked);
           app.requestUpdate();
         }}><i></i></label>
-        <p class="help">Before this ${deviceWord()} moves to a new version, it makes sure that the version is a published ironbank release. It checks the list that each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update was not a published release.` : ''}</p></div>`
+        <p class="help">Before this ${deviceWord()} moves to a new version, it makes sure that the version is a published tallybound release. It checks the list that each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update was not a published release.` : ''}</p></div>`
           : nothing
       }
     </div>`;
@@ -428,7 +428,7 @@ function notifications(app: App): TemplateResult {
     return html`<button class="link" ?disabled=${app.busy} @click=${() => set(true)}>Start</button>`;
   if (v.push === 'blocked')
     return html`<span class="dim">Blocked in this browser</span>`;
-  return html`<span class="dim">${/iPhone|iPad/.test(navigator.userAgent) ? 'Add ironbank to your Home Screen first' : 'Not in this browser'}</span>`;
+  return html`<span class="dim">${/iPhone|iPad/.test(navigator.userAgent) ? 'Add tallybound to your Home Screen first' : 'Not in this browser'}</span>`;
 }
 
 /**

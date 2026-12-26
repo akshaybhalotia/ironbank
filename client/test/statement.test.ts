@@ -1,5 +1,5 @@
 // The tests of how the import reads the statement of a bank or the template
-// of ironbank (version 12).
+// of tallybound (version 12).
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {

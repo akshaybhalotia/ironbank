@@ -1,6 +1,6 @@
 # Examine the crypto, the protocol and a release
 
-This page gives procedures to examine ironbank with no help from its authors. Each procedure tells where the code is, which commands find it, and what to compare it with. The contract is [protocol.md](../../protocol.md). The threat model is in [protocol.md, "Threat model"](../../protocol.md#threat-model).
+This page gives procedures to examine tallybound with no help from its authors. Each procedure tells where the code is, which commands find it, and what to compare it with. The contract is [protocol.md](../../protocol.md). The threat model is in [protocol.md, "Threat model"](../../protocol.md#threat-model).
 
 - [The crypto](#the-crypto)
 - [The protocol](#the-protocol)
@@ -25,7 +25,7 @@ Where the primitives are:
 | Device | [`client/src/snapshot.ts`](../../client/src/snapshot.ts) | The encrypted stream of a snapshot (`crypto_secretstream_xchacha20poly1305_*`) |
 | Device | [`client/src/workspace.ts`](../../client/src/workspace.ts), [`client/src/engine.ts`](../../client/src/engine.ts) | The calls to the functions above, for changes, keys and accounts |
 | Device | [`client/src/ui/pin.ts`](../../client/src/ui/pin.ts), [`client/src/integrity.ts`](../../client/src/integrity.ts) | WebCrypto only: the hash of the PIN of the app lock (PBKDF2), the passkey check of the app lock, and the SHA-256 of the app files. These are not part of the protocol |
-| Server | [`server/ironbank/wire.py`](../../server/ironbank/wire.py) | PyNaCl (libsodium): canonical CBOR, signatures, hashes, the key derivation and Argon2id. The server signs and encrypts no data of persons |
+| Server | [`server/tallybound/wire.py`](../../server/tallybound/wire.py) | PyNaCl (libsodium): canonical CBOR, signatures, hashes, the key derivation and Argon2id. The server signs and encrypts no data of persons |
 | Server | [`server/push/vapid.py`](../../server/push/vapid.py), `pywebpush` | The VAPID key and the Web Push encryption around the sealed notification |
 
 **Steps:**
@@ -33,9 +33,9 @@ Where the primitives are:
 2. Compare each function with the table in [protocol.md, "Building blocks"](../../protocol.md#building-blocks).
 3. List the other crypto of the app: `git grep -n "crypto\.subtle\|getRandomValues" -- client/src`.
 4. List the crypto imports of the server: `git grep -n "^from nacl\|^import nacl\|^from cryptography" -- server`.
-5. List the domain labels: `git grep -nE 'ironbank/[a-z${}-]+/v1' -- client/src server`.
+5. List the domain labels: `git grep -nE 'tallybound/[a-z${}-]+/v1' -- client/src server`.
 6. Compare each label with [protocol.md, "Byte layouts"](../../protocol.md#byte-layouts) and ["Formats only devices read"](../../protocol.md#formats-only-devices-read).
-7. List the contexts of the key derivation: `git grep -n "ib_auth_\|ib_unlck\|ib_recov" -- client/src server/ironbank`.
+7. List the contexts of the key derivation: `git grep -n "ib_auth_\|ib_unlck\|ib_recov" -- client/src server/tallybound`.
 8. Find the Argon2id limits of the device: `KDF` and `KDF_MAX` in `client/src/engine.ts`.
 9. Find the Argon2id minimums of the server: `MIN_OPSLIMIT` and `MIN_MEMLIMIT` in `server/accounts/views.py`.
 10. Find each AEAD encryption: `git grep -n "xchacha20poly1305_ietf_encrypt\|aeadBox(" -- client/src`.
@@ -59,11 +59,11 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 
 | File | Made by | Tested by |
 | --- | --- | --- |
-| `spec/vectors/wire-v1.json`: canonical CBOR, keys, signatures, hashes and the formats that only devices read | [`server/tools/make_vectors.py`](../../server/tools/make_vectors.py) | [`server/ironbank/tests/test_wire.py`](../../server/ironbank/tests/test_wire.py), [`client/test/wire.test.ts`](../../client/test/wire.test.ts), [`client/test/formats.test.ts`](../../client/test/formats.test.ts) |
+| `spec/vectors/wire-v1.json`: canonical CBOR, keys, signatures, hashes and the formats that only devices read | [`server/tools/make_vectors.py`](../../server/tools/make_vectors.py) | [`server/tallybound/tests/test_wire.py`](../../server/tallybound/tests/test_wire.py), [`client/test/wire.test.ts`](../../client/test/wire.test.ts), [`client/test/formats.test.ts`](../../client/test/formats.test.ts) |
 | `spec/vectors/rules-v1.json`: logs, with the verdict and the code for each entry | [`server/tools/make_rule_vectors.py`](../../server/tools/make_rule_vectors.py) | [`server/workspaces/test_rule_vectors.py`](../../server/workspaces/test_rule_vectors.py), [`client/test/rules.test.ts`](../../client/test/rules.test.ts) |
 
 **Steps:**
-1. Run the vector tests of the server: `bin/test ironbank.tests.test_wire workspaces.test_rule_vectors`.
+1. Run the vector tests of the server: `bin/test tallybound.tests.test_wire workspaces.test_rule_vectors`.
 2. Run the vector tests of the app: `bin/npm node --test test/wire.test.ts test/formats.test.ts test/rules.test.ts`.
 3. Make the wire vectors again: `bin/run python3 -m tools.make_vectors`.
 4. Make the rule vectors again: `bin/run python3 -m tools.make_rule_vectors`.
@@ -90,14 +90,14 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 | Boundary | Where | What to examine |
 | --- | --- | --- |
 | The data that the server reads | [`server/workspaces/log.py`](../../server/workspaces/log.py) (`incoming`, `append`, `_check_rules_version`) and [`server/workspaces/projection.py`](../../server/workspaces/projection.py) | The server reads the control entries and the fields of each envelope ([protocol.md, "Data changes"](../../protocol.md#data-changes)). It cannot read a payload |
-| What the server enforces | `projection.py` (`apply_control`, `check_change`), and `MIN_RULES_VERSION` and `MAX_RULES_VERSION` in [`server/ironbank/settings.py`](../../server/ironbank/settings.py) | Membership, roles, scopes, device certificates and the rules version |
+| What the server enforces | `projection.py` (`apply_control`, `check_change`), and `MIN_RULES_VERSION` and `MAX_RULES_VERSION` in [`server/tallybound/settings.py`](../../server/tallybound/settings.py) | Membership, roles, scopes, device certificates and the rules version |
 | What each device examines | [`client/src/workspace.ts`](../../client/src/workspace.ts), [`client/src/rules.ts`](../../client/src/rules.ts), [`client/src/content.ts`](../../client/src/content.ts) | Each signature, each key commitment, the control rules and the content rules, from `create` on. A device does not trust the verdict of the server |
 | Data from sources other than the code | [`client/src/check.ts`](../../client/src/check.ts) | The app reads JSON from the server, rows from SQLite and messages from other tabs only through the checked readers ([STYLE.md, "Data that the compiler cannot see"](../../STYLE.md#data-that-the-compiler-cannot-see)) |
 | The content security policy | `SECURE_CSP` in `settings.py` | Only `'self'` and `'wasm-unsafe-eval'` for scripts. `connect-src` adds only the origin of the list of releases |
 | The user guide at `/docs/` | `DOCS_CSP` and `docs_headers` in `settings.py`, `SendFiles` in `middleware.py`, and the `docs` stage of `Dockerfile` | The CSP starts with `sandbox allow-scripts`, with no `allow-same-origin`. Thus the guide has an origin of its own. Its scripts cannot read the storage of the app, and its requests send no session cookie. The service worker of the app does not answer for `/docs/` |
 | Cookies and sessions | `settings.py`, "sign-in" part | `SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE = "Lax"`, `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` with `https://`, and the age of a session ([protocol.md, "Sessions and sensitive actions"](../../protocol.md#sessions-and-sensitive-actions)) |
-| Middleware | `MIDDLEWARE` in `settings.py`, and [`server/ironbank/middleware.py`](../../server/ironbank/middleware.py) | `RevokedDevice` ends the session of a revoked device. `RenewSession` extends a session. `LeaveOutConsole` does not send the SQL console when it is off. `SendFiles` sends the files of the app and of the user guide |
-| Rate limits | `rate_limit` and `too_many` in [`server/ironbank/http.py`](../../server/ironbank/http.py) | Find each limit with `git grep -n "rate_limit(\|too_many(" -- server`. The counters are in the cache (Valkey). The address of the client comes from `X-Forwarded-For`, only from `IRONBANK_TRUSTED_PROXIES` |
+| Middleware | `MIDDLEWARE` in `settings.py`, and [`server/tallybound/middleware.py`](../../server/tallybound/middleware.py) | `RevokedDevice` ends the session of a revoked device. `RenewSession` extends a session. `LeaveOutConsole` does not send the SQL console when it is off. `SendFiles` sends the files of the app and of the user guide |
+| Rate limits | `rate_limit` and `too_many` in [`server/tallybound/http.py`](../../server/tallybound/http.py) | Find each limit with `git grep -n "rate_limit(\|too_many(" -- server`. The counters are in the cache (Valkey). The address of the client comes from `X-Forwarded-For`, only from `TALLYBOUND_TRUSTED_PROXIES` |
 | The service worker | [`client/src/sw.ts`](../../client/src/sw.ts) | It refuses each file whose hash is not in `HASHES`. It does not touch `/api/`. It holds no keys, and it shows built-in text for a notification |
 | The check of updates | [`client/src/appcheck.ts`](../../client/src/appcheck.ts) | The version that runs finds the hash of the new service worker in `releases.json` ([README, "Checking the app's updates"](../../README.md#checking-the-apps-updates)) |
 | The site of GitHub Pages | [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) and [`.github/scripts/build_pages.py`](../../.github/scripts/build_pages.py) | The same site holds the user guide and `releases.json`. Only the `deploy` job can publish, and only from `main` or after the release workflow. The packages of the guide build in a container, and their output goes only into the folder of its version. `build_pages.py` copies `releases.json` and `releases/` from the `gh-pages` branch. The attestation of each entry ([A release image](#a-release-image), step 5) does not come from Pages |
@@ -127,14 +127,14 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 5. Make sure of the attestation of the entry: `gh attestation verify v<version>.json --repo akshaybhalotia/ironbank`.
 6. Calculate the hashes of the app in the image:
    ```sh
-   docker run --rm --entrypoint python3 ghcr.io/akshaybhalotia/ironbank:<version> -m ironbank.treehash /client/dist
+   docker run --rm --entrypoint python3 ghcr.io/akshaybhalotia/ironbank:<version> -m tallybound.treehash /client/dist
    ```
 7. Compare `client_sha256` and `sw_sha256` with the entry, and with `/api/v1/status` of a server that runs the release.
 8. Calculate the hash of the service worker that a server sends: `curl -fsS https://<server>/sw.js | sha256sum`.
 
 The image also has the user guide in `/docs-site/dist/`. The reproducible build covers it, thus step 3 also examines the guide. The hashes of step 6 do not include the guide.
 
-[`server/ironbank/treehash.py`](../../server/ironbank/treehash.py) tells how the server calculates the two hashes. [RELEASING.md, "Check the release"](../../RELEASING.md#check-the-release) gives the checks of the maintainer.
+[`server/tallybound/treehash.py`](../../server/tallybound/treehash.py) tells how the server calculates the two hashes. [RELEASING.md, "Check the release"](../../RELEASING.md#check-the-release) gives the checks of the maintainer.
 
 **Result:**
 - The attestations pass for the repository and the workflow `.github/workflows/release.yml`.

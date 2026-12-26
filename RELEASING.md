@@ -1,4 +1,4 @@
-# Releasing ironbank
+# Releasing tallybound
 
 This guide is for maintainers. It tells you how to make a release and which steps the release workflow does. It also
 tells you what to do if a step fails. [DEPLOYING.md](./DEPLOYING.md) tells server owners how to run a release.
@@ -36,7 +36,7 @@ remove it.
 
 ## Choose the version
 
-ironbank uses [SemVer](https://semver.org/):
+tallybound uses [SemVer](https://semver.org/):
 
 - **Major (`2.0.0`):** a server owner must do a step to update, or a device cannot read data of the earlier version
   without a migration. Examples are a change to the wire format or to the encryption, or a change to a setting that is
@@ -57,7 +57,7 @@ Do these steps one time:
    run. Before the first tag, read `.github/workflows/release.yml` again. Be prepared to correct it (see
    [If a step fails](#if-a-step-fails)).
 3. **After the first tag**, when the workflow completes, do these steps:
-   - **Make the image public:** open the package `ironbank` on GitHub (the profile's Packages tab). Then open Package
+   - **Make the image public:** open the package `tallybound` on GitHub (the profile's Packages tab). Then open Package
      settings. Make sure that the package has a link to the repository. Make sure that its visibility is public. A new
      package can start as private. If it is private, no person can pull it.
    - **Make sure that the list has the release:** `https://akshaybhalotia.github.io/ironbank/releases.json` must
@@ -73,13 +73,13 @@ Do these steps one time:
 3. **Tag that commit and push the tag:**
    ```sh
    git switch main && git pull --ff-only
-   git tag -s v1.3.0 -m "ironbank 1.3.0"
+   git tag -s v1.3.0 -m "tallybound 1.3.0"
    git push origin v1.3.0
    ```
 4. **Watch the workflow:** `gh run watch "$(gh run list -w Release -L 1 --json databaseId --jq '.[0].databaseId')"`.
 5. **Do the checks** in [Check the release](#check-the-release).
 6. **Make the GitHub release** with the CHANGELOG entry as its notes:
-   `gh release create v1.3.0 --title "ironbank 1.3.0" --notes-file <the entry>`.
+   `gh release create v1.3.0 --title "tallybound 1.3.0" --notes-file <the entry>`.
 7. **Deploy it** ([DEPLOYING.md, "Update to a new release"](./DEPLOYING.md#update-to-a-new-release)).
 
 ## What the workflow does

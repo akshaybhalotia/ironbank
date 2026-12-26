@@ -1,5 +1,5 @@
 // Tests of the engine in real browsers, under the real CSP of the app.
-// The tests use the `ironbank` handle of the page (no screens yet).
+// The tests use the `tallybound` handle of the page (no screens yet).
 // Most tests use a persistent profile, as people do. The default contexts of
 // Playwright are temporary, like private windows. In a private window, WebKit
 // refuses the private file system.
@@ -14,7 +14,7 @@ import {test} from './profile.ts';
 import * as readers from '../src/check.ts';
 import type {App} from '../src/ui/app.ts';
 
-declare const ironbank: {
+declare const tallybound: {
   call: (method: string, ...args: unknown[]) => Promise<unknown>;
 };
 
@@ -60,17 +60,17 @@ const PASSWORD = 'a long enough test passphrase';
 test.setTimeout(90_000);
 
 /**
- * Open the app and wait for its `ironbank` handle.
+ * Open the app and wait for its `tallybound` handle.
  *
  * @param page - The page.
  */
 async function open(page: Page): Promise<void> {
   await page.goto('/');
-  await page.waitForFunction(() => typeof ironbank !== 'undefined');
+  await page.waitForFunction(() => typeof tallybound !== 'undefined');
 }
 
 /**
- * Call a method of the engine through the `ironbank` handle of the page.
+ * Call a method of the engine through the `tallybound` handle of the page.
  *
  * @param page - The page.
  * @param method - The name of the method.
@@ -78,7 +78,7 @@ async function open(page: Page): Promise<void> {
  * @returns The value that the method gives.
  */
 const call = (page: Page, method: string, ...args: unknown[]) =>
-  page.evaluate(([m, a]) => ironbank.call(m, ...a), [method, args] as const);
+  page.evaluate(([m, a]) => tallybound.call(m, ...a), [method, args] as const);
 
 /**
  * Sign up a new user with a recovery code, on this page.
@@ -144,7 +144,7 @@ test('the app loads under the CSP', async ({profile}) => {
   expect(res!.headers()['content-security-policy']).toContain(
     "'wasm-unsafe-eval'"
   );
-  await page.waitForFunction(() => typeof ironbank !== 'undefined');
+  await page.waitForFunction(() => typeof tallybound !== 'undefined');
   expect(await call(page, 'status')).toBe('signed_out');
   expect(csp).toEqual([]);
 });
@@ -217,10 +217,10 @@ test('updates: this version, checked against the published releases as the devic
       localStorage.clear();
     });
     await page.reload();
-    await page.waitForFunction(() => typeof ironbank !== 'undefined');
+    await page.waitForFunction(() => typeof tallybound !== 'undefined');
     await signUp(page, 'updates', browserName);
     await page.waitForFunction(() =>
-      localStorage.getItem('ironbank.appcheck.versions')
+      localStorage.getItem('tallybound.appcheck.versions')
     );
     // After this step, the service worker controls this page, as it does each
     // time the app opens after this.
@@ -233,13 +233,13 @@ test('updates: this version, checked against the published releases as the devic
     releases: [{version: 'v9.9.9', sw_sha256: hash}],
   }));
   await expect(versionRow(listed)).toContainText(
-    /ironbank v9\.9\.9: a published release, checked \d/
+    /tallybound v9\.9\.9: a published release, checked \d/
   );
   const off = listed.getByRole('switch', {name: 'Check updates'});
   await expect(off).toBeChecked();
   await off.uncheck();
   expect(
-    await listed.evaluate(() => localStorage.getItem('ironbank.appcheck.off'))
+    await listed.evaluate(() => localStorage.getItem('tallybound.appcheck.off'))
   ).toBe('1');
 
   await expect(
@@ -250,7 +250,7 @@ test('updates: this version, checked against the published releases as the devic
     )
   ).toContainText('A build that is not a published release');
   await expect(versionRow(await thisVersion(() => null))).toContainText(
-    'Not checked: ironbank could not get the list of releases'
+    'Not checked: tallybound could not get the list of releases'
   );
 });
 
@@ -299,26 +299,26 @@ test("updates: the notice says what the check found; one that isn't a release is
 
   await waiting(null);
   await expect(notice).toContainText(
-    'A new version of ironbank is ready. Checking it…'
+    'A new version of tallybound is ready. Checking it…'
   );
   await waiting({state: 'release', version: 'v9.9.9'});
   await expect(notice).toContainText(
-    'ironbank v9.9.9 is ready, a published release.'
+    'tallybound v9.9.9 is ready, a published release.'
   );
   await notice.getByRole('button', {name: 'Reload'}).click();
   expect(await sent()).toEqual(['update']);
   await waiting({state: 'unchecked'});
   await expect(notice).toContainText(
-    'A new version of ironbank is ready. ironbank could not check it against the published releases.'
+    'A new version of tallybound is ready. tallybound could not check it against the published releases.'
   );
   await waiting({state: 'off'});
   await expect(notice).toHaveText(
-    /A new version of ironbank is ready\.\s*Reload/
+    /A new version of tallybound is ready\.\s*Reload/
   );
 
   await waiting({state: 'not-release'});
   await expect(notice).toContainText(
-    'This update is not a published ironbank release. Possibly, a person changed it on the server.'
+    'This update is not a published tallybound release. Possibly, a person changed it on the server.'
   );
   await expect(notice.getByRole('button', {name: 'Reload'})).toHaveCount(0);
   await notice.getByRole('button', {name: 'Use it anyway'}).click();
@@ -382,7 +382,7 @@ test('signed up, the device stays signed in and unlocked across reloads', async 
   await open(page);
   const username = await signUp(page, 'owner', browserName);
   await page.reload();
-  await page.waitForFunction(() => typeof ironbank !== 'undefined');
+  await page.waitForFunction(() => typeof tallybound !== 'undefined');
   expect(await call(page, 'status')).toBe('ready');
   expect(readers.rec(await call(page, 'whoami')).username).toBe(username);
   const [personal] = readers.listOf(
@@ -459,7 +459,7 @@ test('a private window: the app works, kept in memory where the private file sys
   await signUp(page, 'private', browserName);
   expect(await call(page, 'listWorkspaces')).toHaveLength(1);
   await page.reload();
-  await page.waitForFunction(() => typeof ironbank !== 'undefined');
+  await page.waitForFunction(() => typeof tallybound !== 'undefined');
   expect(await call(page, 'status')).toBe(
     browserName === 'webkit' ? 'signed_out' : 'ready'
   );

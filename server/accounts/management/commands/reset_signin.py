@@ -43,7 +43,7 @@ class Command(BaseCommand):
         )
         # The token is in the ``#fragment``. Thus, the logs of the server and
         # of a proxy do not get the token.
-        self.stdout.write(f"{settings.IRONBANK_URL}/reset-signin#{token}")
+        self.stdout.write(f"{settings.TALLYBOUND_URL}/reset-signin#{token}")
         self.stderr.write(
             "The link operates one time, in the next 24 hours. "
             "Give it only to that user."

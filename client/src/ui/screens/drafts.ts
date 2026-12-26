@@ -6,7 +6,7 @@
 // makes a draft live (13a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
 import {
   call,
@@ -876,7 +876,7 @@ function liveSheet(app: App, d: Draft): void {
     <div class="group">${heads.map(h => html`<div class="kv"><span>${h.name}</span><span class="amt">${planWords(h, h.live) !== planWords(h, h.draft) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${h.answer ? answered(h.answer) : planWords(h, h.draft, h.stop)}</span></div>`)}
       ${expected?.changed ? html`<div class="kv"><span>Expected income</span><span class="amt">${expected.live !== null ? html`<s class="was">${money(expected.live, c)}</s> ` : nothing}${money(expected.draft ?? 0, c)}</span></div>` : nothing}
       ${x.ratio?.changed ? html`<div class="kv"><span>Home's ratio</span><span class="amt">Changed</span></div>` : nothing}</div>
-    <p class="small-note">From the start of ${monthWord(d.name)}. ${monthWord(d.prev)} stays as it is.${d.household ? ' All members see it in the Log, and ironbank tells the other earners.' : ''}</p>
+    <p class="small-note">From the start of ${monthWord(d.name)}. ${monthWord(d.prev)} stays as it is.${d.household ? ' All members see it in the Log, and tallybound tells the other earners.' : ''}</p>
     ${offline(app, 'make it live')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
@@ -1147,7 +1147,7 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
         v.all = false;
         app.requestUpdate();
       }}><span>By %</span></label></div>
-    <p class="help">${leftNow(h)}. What it has at the end of ${monthWord(d.prev)} divides between them in ${monthWord(d.name)}. Spends dated later count in the first. ironbank adds the new heads now, and they start in ${monthWord(d.name)}.</p>
+    <p class="help">${leftNow(h)}. What it has at the end of ${monthWord(d.prev)} divides between them in ${monthWord(d.name)}. Spends dated later count in the first. tallybound adds the new heads now, and they start in ${monthWord(d.name)}.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Add to draft</button></div>`
   );

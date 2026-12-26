@@ -1,4 +1,4 @@
-/* ironbank's design tokens: every colour, font and radius the app uses. design.md explains the rules behind them;
+/* tallybound's design tokens: every colour, font and radius the app uses. design.md explains the rules behind them;
    the gallery (bin/gallery) shows them. Light and dark values sit side by side in light-dark(), and
    color-scheme picks one: the device's setting, unless Settings → Appearance overrides it with data-theme. */
 

@@ -1,4 +1,4 @@
-// The wire format from protocol.md, as server/ironbank/wire.py does it:
+// The wire format from protocol.md, as server/tallybound/wire.py does it:
 // canonical CBOR, signing inputs, hashes and MACs.
 // The test vectors in spec/vectors/wire-v1.json set each byte. The code checks
 // signed bytes as it receives them, with no change. It does not encode them
@@ -32,17 +32,17 @@ const te = new TextEncoder();
  */
 const label = (s: string) => te.encode(s);
 
-const CHANGE_LABEL = label('ironbank/change/v1');
-const CONTROL_LABEL = label('ironbank/control/v1');
-const CONTROL_HASH_LABEL = label('ironbank/control-hash/v1');
-const INVITE_KEY_LABEL = label('ironbank/invite-key/v1');
-const JOIN_LABEL = label('ironbank/join/v1');
-const PAIRING_KEY_LABEL = label('ironbank/pairing-key/v1');
-const PAIRING_MAC_LABEL = label('ironbank/pairing/v1');
-const REPLACE_KEYS_LABEL = label('ironbank/replace-keys/v1');
-const SNAPSHOT_LABEL = label('ironbank/snapshot/v1');
-const SIGNIN_DEVICE_LABEL = label('ironbank/signin-device/v1');
-const ALERT_LABEL = label('ironbank/alert/v1');
+const CHANGE_LABEL = label('tallybound/change/v1');
+const CONTROL_LABEL = label('tallybound/control/v1');
+const CONTROL_HASH_LABEL = label('tallybound/control-hash/v1');
+const INVITE_KEY_LABEL = label('tallybound/invite-key/v1');
+const JOIN_LABEL = label('tallybound/join/v1');
+const PAIRING_KEY_LABEL = label('tallybound/pairing-key/v1');
+const PAIRING_MAC_LABEL = label('tallybound/pairing/v1');
+const REPLACE_KEYS_LABEL = label('tallybound/replace-keys/v1');
+const SNAPSHOT_LABEL = label('tallybound/snapshot/v1');
+const SIGNIN_DEVICE_LABEL = label('tallybound/signin-device/v1');
+const ALERT_LABEL = label('tallybound/alert/v1');
 
 /**
  * The data of a notification, with no text. Its recipient writes the words from
@@ -54,7 +54,7 @@ export type AlertWhat = {
   action: string;
   entity: Uint8Array;
 };
-const KEY_COMMITMENT_LABEL = label('ironbank/key-commitment/v1');
+const KEY_COMMITMENT_LABEL = label('tallybound/key-commitment/v1');
 
 /** An error in bytes or text that the wire format does not allow. */
 export class WireError extends Error {}
@@ -549,7 +549,7 @@ export function recoveryCodeText(raw: Uint8Array): string {
  */
 export function recoveryKey(code: string): Uint8Array {
   return kdfDerive(
-    blake2b(concat(label('ironbank/recovery/v1'), recoveryCodeBytes(code))),
+    blake2b(concat(label('tallybound/recovery/v1'), recoveryCodeBytes(code))),
     1,
     'ib_recov'
   );

@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from ironbank import wire
+from tallybound import wire
 
 log = logging.getLogger(__name__)
 

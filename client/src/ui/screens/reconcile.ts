@@ -8,7 +8,7 @@
 // This device keeps the ticks until the account balances (asked: 1a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {
   call,
   error,
@@ -456,7 +456,7 @@ function correctionSheet(
   v: State
 ): void {
   const amount = formatAmount(Math.abs(diff), a.currency, a.minor);
-  // If `true`, the bank shows more money held than ironbank counts. On a card
+  // If `true`, the bank shows more money held than tallybound counts. On a card
   // or a loan, this is less money owed.
   const more = diff > 0;
   const owed = a.side === 'owed';
@@ -481,12 +481,12 @@ function correctionSheet(
       v.saved = {date: v.date, bank};
     });
   const line = owed
-    ? `${a.name} owes ${amount} ${more ? 'less' : 'more'} than ironbank counts, and nobody found the cause. A correction ${more ? 'takes' : 'adds'} ${amount} ${more ? 'from the amount owed' : 'to the amount owed'}, dated ${isoDay(v.date)}, so the account balances.`
-    : `${a.name} has ${amount} ${more ? 'more' : 'less'} than ironbank counts, and nobody found the cause. A correction ${more ? 'adds' : 'takes'} ${amount} ${more ? 'as money in' : 'out'}, dated ${isoDay(v.date)}, so the account balances.`;
+    ? `${a.name} owes ${amount} ${more ? 'less' : 'more'} than tallybound counts, and nobody found the cause. A correction ${more ? 'takes' : 'adds'} ${amount} ${more ? 'from the amount owed' : 'to the amount owed'}, dated ${isoDay(v.date)}, so the account balances.`
+    : `${a.name} has ${amount} ${more ? 'more' : 'less'} than tallybound counts, and nobody found the cause. A correction ${more ? 'adds' : 'takes'} ${amount} ${more ? 'as money in' : 'out'}, dated ${isoDay(v.date)}, so the account balances.`;
   app.openSheet(
     () => html`<h2 class="title small">Record a correction of ${amount}?</h2>
     <p>${line}</p>
-    <p class="dim">It shows in the Log as a correction, and ironbank does not count it as spend. If you find the cause later, delete it and reconcile again.</p>
+    <p class="dim">It shows in the Log as a correction, and tallybound does not count it as spend. If you find the cause later, delete it and reconcile again.</p>
     ${offline(app, 'reconcile')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep looking</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${record}>Record correction</button></div>`
@@ -546,7 +546,7 @@ function balanced(
     <ib-illustration name="scales"></ib-illustration>
     <div class="balanced"><span class="stamp">Balanced<small>${new Date(+s.date.slice(0, 4), +s.date.slice(5, 7) - 1, +s.date.slice(8, 10)).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})}</small></span>
       <h1 class="title">${a.name} balances</h1>
-      <div class="eq"><span>The bank says</span><span class="amt">${money}</span><span>ironbank says</span><span class="amt">${money}</span></div></div>
+      <div class="eq"><span>The bank says</span><span class="amt">${money}</span><span>tallybound says</span><span class="amt">${money}</span></div></div>
     <p>Next time, you tick only the entries after ${isoDay(s.date)}.</p>
     <p><a class="pill wide" href="/books/${a.id}">Back to ${a.name}</a></p></div>`;
 }

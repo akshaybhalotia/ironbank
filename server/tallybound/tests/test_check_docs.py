@@ -14,7 +14,7 @@ from unittest import TestCase
 from tools import check_docs
 
 
-def missing(code: str, path: str = "server/ironbank/x.py") -> list[str]:
+def missing(code: str, path: str = "server/tallybound/x.py") -> list[str]:
     """Check some code and make a list of the items that are missing.
 
     :param code: The code to examine.
@@ -134,7 +134,7 @@ class CheckDocsTests(TestCase):
             "    def test_a(self): pass\n    def helper(self): pass\n"
         )
         self.assertEqual(
-            missing(tests, "server/ironbank/tests/test_x.py"),
+            missing(tests, "server/tallybound/tests/test_x.py"),
             ["helper: doc comment"],
             "a test helper still needs one",
         )

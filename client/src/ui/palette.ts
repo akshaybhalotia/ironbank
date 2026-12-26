@@ -173,7 +173,7 @@ async function choices(app: App): Promise<Choice[]> {
       'Start from a pivot'
     );
   if (lockSetting())
-    act('lock', 'Lock ironbank', () => {
+    act('lock', 'Lock tallybound', () => {
       app.locked = true;
       app.letGo(true);
       app.requestUpdate();

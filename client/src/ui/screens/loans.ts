@@ -325,7 +325,7 @@ export const owedBefore = (
 /**
  * List the EMIs of the loan that are not recorded, oldest first (2a).
  *
- * The list starts from the day that the loan started in ironbank. Only this
+ * The list starts from the day that the loan started in tallybound. Only this
  * code calculates the list.
  *
  * @param a - The fields of the account.

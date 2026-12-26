@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives import serialization
 from django.conf import settings
 from py_vapid import Vapid02, b64urlencode
 
-from ironbank import instance_secrets
+from tallybound import instance_secrets
 
 
 def _new_pem() -> str:
@@ -58,7 +58,7 @@ def claims() -> dict:
 
     :returns: The claims. The subject is ``VAPID_SUBJECT`` if it has a value.
         If not, it is the URL of the server, without its port, if
-        ``IRONBANK_ORIGIN`` starts with ``https://``. If not, it is
+        ``TALLYBOUND_ORIGIN`` starts with ``https://``. If not, it is
         ``mailto:admin@localhost``.
     """
     # Apple's push service refuses a subject that is not public, such as a
@@ -67,7 +67,7 @@ def claims() -> dict:
         return {"sub": os.environ["VAPID_SUBJECT"]}
     # The push services must have a contact. The URL of the server gives the
     # minimum of information about the owner.
-    origin = urlsplit(settings.IRONBANK_ORIGIN)
+    origin = urlsplit(settings.TALLYBOUND_ORIGIN)
     if origin.scheme != "https" or not origin.hostname:
         return {"sub": "mailto:admin@localhost"}
     # py_vapid refuses a subject with a port, and then sends no message.

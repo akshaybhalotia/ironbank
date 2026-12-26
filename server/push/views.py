@@ -5,8 +5,8 @@ import uuid
 from django.db import transaction
 
 from accounts.devices import current_device
-from ironbank import wire
-from ironbank.http import ApiError, api, field, from_ms, rate_limit
+from tallybound import wire
+from tallybound.http import ApiError, api, field, from_ms, rate_limit
 from workspaces.models import Membership, QueuedChange
 
 from . import vapid

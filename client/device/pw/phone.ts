@@ -9,7 +9,7 @@ import {expect as realExpect} from '@playwright/test';
 import * as readers from '../../src/check.ts';
 
 const INJECT = readFileSync(new URL('./inject.js', import.meta.url), 'utf8');
-export const BASE = process.env.IRONBANK_DEVICE_URL ?? '';
+export const BASE = process.env.TALLYBOUND_DEVICE_URL ?? '';
 const INSPECTOR = process.env.IWDP ?? 'http://localhost:9222';
 /**
  * Wait for a time.
@@ -1294,7 +1294,7 @@ export class PhoneContext {
       await sleep(500);
       const st = await tab
         .awaitValue(
-          `typeof ironbank === "undefined" ? null : Promise.race([ironbank.call("status"), new Promise((r) => setTimeout(() => r(null), 1000))])`
+          `typeof tallybound === "undefined" ? null : Promise.race([tallybound.call("status"), new Promise((r) => setTimeout(() => r(null), 1000))])`
         )
         .catch(() => null);
       if (st) break;

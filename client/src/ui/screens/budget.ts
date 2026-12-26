@@ -7,7 +7,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import type {Sticker} from '../../stickers.ts';
 import type * as wire from '../../wire.ts';
 import {
@@ -452,7 +452,7 @@ function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
       )}</span></div></div>
     ${owed.map(r => html`<p class="help">${h.name} owes ${r.name} ${money(-r.n, h)}. Each month's money for ${h.name} goes into it until ${h.name} owes nothing.</p>`)}
     ${line}
-    ${x.starts.map(st => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before ironbank.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
+    ${x.starts.map(st => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before tallybound.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
     ${
       earner
         ? html`<p class="foot-links">${transfer ? html`<button class="link" @click=${transfer}>Record transfer</button>` : nothing}
@@ -464,7 +464,7 @@ function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
 /**
  * Show the sheet that adds the money that a head had in an account (6b).
  *
- * This is money that the long-term head had before ironbank.
+ * This is money that the long-term head had before tallybound.
  * A user cannot change this money. The user can only delete it and add it
  * again (12a).
  *
@@ -512,7 +512,7 @@ function heldSheet(app: App, h: Head, holding: Holding): void {
           @input=${(e: Event) => {
             v.amount = readers.fieldValue(e.target);
           }} placeholder=${money(0, h)}></span></label></div>
-      <p class="help">Money that was there before you started with ironbank. To fix it later, delete it and add it again.</p>
+      <p class="help">Money that was there before you started with tallybound. To fix it later, delete it and add it again.</p>
       ${offline(app, 'do this')}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div></form>`
@@ -527,7 +527,7 @@ function heldSheet(app: App, h: Head, holding: Holding): void {
  *
  * @param app - The app.
  * @param h - The budget head.
- * @param st - The money that the account had for the head before ironbank.
+ * @param st - The money that the account had for the head before tallybound.
  */
 function deleteHeldSheet(
   app: App,
@@ -536,7 +536,7 @@ function deleteHeldSheet(
 ): void {
   app.openSheet(
     () => html`<h2 class="title small">Delete what ${st.name} had?</h2>
-    <p>${st.name} had ${money(st.amount, h)} for ${h.name} before ironbank. If you delete it, ironbank removes that amount from what it holds. You can add it again.</p>
+    <p>${st.name} had ${money(st.amount, h)} for ${h.name} before tallybound. If you delete it, tallybound removes that amount from what it holds. You can add it again.</p>
     ${offline(app, 'do this')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
@@ -550,7 +550,7 @@ function deleteHeldSheet(
 /**
  * Find if a group is the group of your Home heads, "Households".
  *
- * ironbank makes this group for you, and you cannot edit it.
+ * tallybound makes this group for you, and you cannot edit it.
  *
  * @param g - The group.
  * @returns `true` if the group has heads, and all of them are Home heads.
@@ -1857,7 +1857,7 @@ export async function headSheet(
         }
         ${
           v.kind === 'target' && month
-            ? html`<p class="help">${formatAmount(month, cur.currency, cur.minor)} a month for now. ironbank calculates it again each month from the amount that it must save.</p>`
+            ? html`<p class="help">${formatAmount(month, cur.currency, cur.minor)} a month for now. tallybound calculates it again each month from the amount that it must save.</p>`
             : v.kind === 'yearly' || v.kind === 'years'
               ? html`<p class="help">${month ? `${formatAmount(month, cur.currency, cur.minor)} a month.` : 'Spread monthly.'}</p>`
               : nothing
@@ -2368,14 +2368,14 @@ export async function spendSheet(
           ${!e && spend && !preset?.confirm && may(app, 'rule') ? repeatRows(app, rep, v.date) : nothing}
         </div>
         ${tagField(app, v, used)}
-        ${askMain(a, h) ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} is not in ${currencyName(main!, true)}. Thus, ironbank also asks for its amount in ${currencyName(main!, true)}, for the totals.</p>` : nothing}
-        ${two ? html`<p class="help">The ${a.type === 'card' ? 'card' : 'account'} and the budget head are in different currencies, so ironbank asks for both amounts.</p>` : nothing}
+        ${askMain(a, h) ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} is not in ${currencyName(main!, true)}. Thus, tallybound also asks for its amount in ${currencyName(main!, true)}, for the totals.</p>` : nothing}
+        ${two ? html`<p class="help">The ${a.type === 'card' ? 'card' : 'account'} and the budget head are in different currencies, so tallybound asks for both amounts.</p>` : nothing}
         ${
           a?.member
             ? html`<p class="help">${
                 spend
                   ? `${whoseWords(a)[0]}, so this counts as ${whoseWords(a)[1]}: handed to ${wsName(app.workspace)}.`
-                  : `${whoseWords(a)[0]}, so ironbank subtracts it from what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`
+                  : `${whoseWords(a)[0]}, so tallybound subtracts it from what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`
               }</p>`
             : nothing
         }
@@ -2629,7 +2629,7 @@ function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
         ? html`<p class="foot-links"><button class="link danger" @click=${() =>
             app.openSheet(
               () => html`<h2 class="title small">Delete this move?</h2>
-      <p>ironbank moves the money to where it came from. The Log keeps a row that shows who deleted it.</p>${offline(app, 'delete a move')}${error(app.error)}
+      <p>tallybound moves the money to where it came from. The Log keeps a row that shows who deleted it.</p>${offline(app, 'delete a move')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(view)}>Keep it</button>
         <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
           app.run(async () => {

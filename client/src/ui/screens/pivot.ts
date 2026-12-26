@@ -5,7 +5,7 @@
 // The device calculates all of this. The app keeps only the saved views.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import {call, error, loadKeyed, screenState} from '../util.ts';
 import {isoDay, localDay, monthOf} from '../words.ts';
 import {currencySymbol, formatAmount, minorUnits} from '../../money.ts';
@@ -408,7 +408,7 @@ function removeSheet(app: App, t: TagEntries): void {
     });
   app.openSheet(
     () => html`<h2 class="title small">Remove #${t.tag} from every entry?</h2>
-    <p>ironbank removes it from ${t.mine === 1 ? 'the 1 entry' : `the ${t.mine} entries`} that you can change. Each entry changes, and the Log shows it.</p>
+    <p>tallybound removes it from ${t.mine === 1 ? 'the 1 entry' : `the ${t.mine} entries`} that you can change. Each entry changes, and the Log shows it.</p>
     ${error(app.error)}${app.online ? nothing : html`<p class="help">You are offline. You must have a connection to remove it.</p>`}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button><button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Remove</button></div>`
   );
