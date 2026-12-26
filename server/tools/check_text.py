@@ -37,7 +37,7 @@ from itertools import accumulate
 from pathlib import Path
 
 # The files that the check does not examine (STYLE.md, "Where STE does not
-# apply"). tallybound did not write some of them. The others stay as the owner
+# apply"). Tallybound did not write some of them. The others stay as the owner
 # wrote them.
 EXCLUDED = (
     "init_prompt.md",

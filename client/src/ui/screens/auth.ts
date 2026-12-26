@@ -110,7 +110,7 @@ const kept = (): boolean => {
 export function top(
   right: TemplateResult | string = location.host
 ): TemplateResult {
-  return html`<div class="solo-top"><a class="mark" href="/"><ib-logo name="mark"></ib-logo>tallybound</a>${typeof right === 'string' ? html`<span class="dim">${right}</span>` : right}</div>`;
+  return html`<div class="solo-top"><a class="mark" href="/"><ib-logo name="mark"></ib-logo>Tallybound</a>${typeof right === 'string' ? html`<span class="dim">${right}</span>` : right}</div>`;
 }
 
 /**
@@ -140,7 +140,7 @@ export function signedOut(app: App): TemplateResult {
 // --- the landing page ------------------------------------------------------------------------------------------
 
 // What the app does, grouped by the tasks that people come to do.
-// `PROMISES` tells why it is safe to keep money in tallybound.
+// `PROMISES` tells why it is safe to keep money in Tallybound.
 const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'tab-budget',
@@ -150,7 +150,7 @@ const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'tab-log',
     'Log it as it happens',
-    "Spends, refunds, transfers and income in a few taps, or from the command palette (⌘K or Ctrl K). Entries that repeat post by themselves or wait for your yes. Import a bank's CSV: tallybound reads it on your device and never uploads it.",
+    "Spends, refunds, transfers and income in a few taps, or from the command palette (⌘K or Ctrl K). Entries that repeat post by themselves or wait for your yes. Import a bank's CSV: Tallybound reads it on your device and never uploads it.",
   ],
   [
     'cash',
@@ -176,7 +176,7 @@ const FEATURES: Array<[icon: string, title: string, text: string]> = [
 const PROMISES: Array<[title: string, text: string]> = [
   [
     'Only your devices can read it',
-    'tallybound locks your spends, budgets and notes on your phone or laptop. This server keeps them but cannot open them.',
+    'Tallybound locks your spends, budgets and notes on your phone or laptop. This server keeps them but cannot open them.',
   ],
   [
     'Works offline',
@@ -215,7 +215,7 @@ function landing(app: App): TemplateResult {
     <div class="hero">
       <div>
         <h1>A money diary for your household</h1>
-        <p class="lede">Plan each month's money into budget heads and log spends as they happen. Share a budget with the people you live with, and see who owes whom. tallybound encrypts it on your own devices before it gets to this server.</p>
+        <p class="lede">Plan each month's money into budget heads and log spends as they happen. Share a budget with the people you live with, and see who owes whom. Tallybound encrypts it on your own devices before it gets to this server.</p>
         ${join === nothing ? nothing : html`<div class="actions">${join}</div>`}
       </div>
       <div class="sample" aria-hidden="true">
@@ -235,7 +235,7 @@ function landing(app: App): TemplateResult {
       <div class="grid">${PROMISES.map(([title, text]) => html`<div><h3>${title}</h3><p>${text}</p></div>`)}</div>
     </section>
     <div class="actions closing">${app.setup.signups_open ? html`<a class="pill" href="/signup">Start your money diary</a>` : nothing}<a class="pill ${app.setup.signups_open ? 'quiet' : ''}" href="/signin">I already have an account</a></div>
-    <p class="foot">This copy of tallybound runs on ${location.host}, set up by whoever owns that address. <a class="link" href="https://github.com/akshaybhalotia/ironbank">About tallybound</a></p>
+    <p class="foot">This copy of Tallybound runs on ${location.host}, set up by whoever owns that address. <a class="link" href="https://github.com/akshaybhalotia/ironbank">About tallybound</a></p>
   </div>`;
 }
 
@@ -374,7 +374,7 @@ function yourCode(app: App): TemplateResult {
   };
   /** Save the recovery code as a text file on the device. */
   const file = () => {
-    const text = `tallybound recovery code for ${v.account?.username} on ${location.host}\n\n${code}\n`;
+    const text = `Tallybound recovery code for ${v.account?.username} on ${location.host}\n\n${code}\n`;
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(new Blob([text], {type: 'text/plain'})),
       download: 'tallybound-recovery-code.txt',
@@ -499,9 +499,9 @@ function signIn(app: App): TemplateResult {
   const v = state(app);
   const because =
     app.signedOutBecause === 'expired'
-      ? `tallybound signed you out after a long time away. The data on this ${deviceWord()} stays.`
+      ? `Tallybound signed you out after a long time away. The data on this ${deviceWord()} stays.`
       : app.signedOutBecause === 'revoked'
-        ? `You signed out this ${deviceWord()} from another of your devices, and tallybound erased what was saved on it.`
+        ? `You signed out this ${deviceWord()} from another of your devices, and Tallybound erased what was saved on it.`
         : kept()
           ? 'Sign in, or create an account, to continue with the link that you opened.'
           : '';

@@ -2928,7 +2928,7 @@ const ENTITIES: Record<string, EntityRule> = {
   // budget (build.md, Step 4, Debts). There is one record for the part of each
   // person.
   debt: {since: 16, fields: DEBT, deletable: true, check: between('paid_for')},
-  // A payment back: outside tallybound, or with a transfer that the user recorded
+  // A payment back: outside Tallybound, or with a transfer that the user recorded
   // first, which it names.
   settle: {
     since: 16,

@@ -100,7 +100,7 @@ export function join(app: App): TemplateResult {
 function closed(app: App): TemplateResult {
   return html`<h1 class="title">You cannot use this invite any more</h1>
     <p>It was used or canceled, or its 7 days ended. Ask the person who sent it for a new one.</p>
-    <p class="dim">tallybound cancels the invites when a person leaves a household or is removed, in case they saw the link.</p>
+    <p class="dim">Tallybound cancels the invites when a person leaves a household or is removed, in case they saw the link.</p>
     <a class="pill quiet wide" href="/">Back to ${app.workspace?.name ?? 'Personal'}</a>`;
 }
 
@@ -150,6 +150,6 @@ function waiting(
       <button class="pill quiet" @click=${dismiss}>Dismiss</button></div>`;
   }
   return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Waiting for approval</h1>
-    <p>You asked to join a household. tallybound adds you the next time that one of its earners opens it.</p>
+    <p>You asked to join a household. Tallybound adds you the next time that one of its earners opens it.</p>
     <p>You can close this. When you are a member, the household shows in your workspaces.</p>${back}</div>`;
 }

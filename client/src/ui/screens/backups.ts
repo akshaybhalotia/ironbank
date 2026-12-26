@@ -93,7 +93,7 @@ function load(app: App): Result<'exportStatus'> | undefined {
  */
 const remindWords = (s: Result<'exportStatus'>) =>
   !s.reminded
-    ? 'tallybound reminds only earners'
+    ? 'Tallybound reminds only earners'
     : s.allOff
       ? 'Off for all your workspaces'
       : s.off
@@ -357,7 +357,7 @@ export function backupsPage(app: App): TemplateResult {
     <p class="help">On each month's first day, to its earners, until someone exports it. You can stop the reminders for all your workspaces in Settings, Reminders.</p>
     ${savedCopy(app)}
     <p class="day">Automated exports</p>
-    <div class="notice quiet"><i></i><p>Not available now: a later version adds this. tallybound keeps what you set here.</p></div>
+    <div class="notice quiet"><i></i><p>Not available now: a later version adds this. Tallybound keeps what you set here.</p></div>
     <p class="sub-h">For ${wsName(app.workspace)}</p>
     ${auto(false, s.auto, s.mayAuto)}
     ${s.mayAuto ? nothing : html`<p class="help">Set by its earners.</p>`}

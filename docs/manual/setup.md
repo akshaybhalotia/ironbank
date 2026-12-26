@@ -1,6 +1,6 @@
 # Prepare a computer
 
-This page tells how to prepare a computer for work on tallybound. It also tells how to remove the files, containers and images after the work. All builds and tests run in Docker containers. Thus, you install only Docker, git and some small tools on the computer.
+This page tells how to prepare a computer for work on Tallybound. It also tells how to remove the files, containers and images after the work. All builds and tests run in Docker containers. Thus, you install only Docker, git and some small tools on the computer.
 
 - [The first set-up](#the-first-set-up)
 - [The images that the scripts build](#the-images-that-the-scripts-build)
@@ -12,7 +12,7 @@ This page tells how to prepare a computer for work on tallybound. It also tells 
 
 ## The first set-up
 
-**Goal:** prepare a computer that can build tallybound and run all its tests.
+**Goal:** prepare a computer that can build Tallybound and run all its tests.
 
 **Before you start:**
 - Docker with Compose v2. On macOS, use Docker Desktop. `docker compose version` must show a version 2.

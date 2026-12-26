@@ -123,7 +123,7 @@ def _use(passkey: Passkey, credential: dict, challenge: bytes):
         )
     except InvalidAuthenticationResponse as e:
         raise ApiError(
-            401, "passkey_failed", "tallybound did not accept that passkey."
+            401, "passkey_failed", "Tallybound did not accept that passkey."
         ) from e
     passkey.sign_count, passkey.last_used_at = verified.new_sign_count, timezone.now()
     passkey.save(update_fields=["sign_count", "last_used_at"])
@@ -164,7 +164,7 @@ def register_options(request):
     ]
     options = generate_registration_options(
         rp_id=settings.TALLYBOUND_HOST,
-        rp_name="tallybound",
+        rp_name="Tallybound",
         user_id=request.user.id.bytes,
         user_name=request.user.username,
         exclude_credentials=existing,
@@ -197,7 +197,7 @@ def register(request):
         )
     except InvalidRegistrationResponse as e:
         raise ApiError(
-            400, "passkey_failed", "tallybound could not add that passkey."
+            400, "passkey_failed", "Tallybound could not add that passkey."
         ) from e
     try:
         Passkey.objects.create(
@@ -247,7 +247,7 @@ def remove(request, passkey_id):
     require_recent_reauth(request)
     passkey = request.user.passkeys.filter(id=passkey_id).first()
     if not passkey:
-        raise ApiError(404, "not_found", "tallybound cannot find that passkey.")
+        raise ApiError(404, "not_found", "Tallybound cannot find that passkey.")
     if not request.user.has_password and request.user.passkeys.count() == 1:
         raise ApiError(
             400,

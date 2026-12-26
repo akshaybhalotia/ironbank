@@ -233,7 +233,7 @@ test('updates: this version, checked against the published releases as the devic
     releases: [{version: 'v9.9.9', sw_sha256: hash}],
   }));
   await expect(versionRow(listed)).toContainText(
-    /tallybound v9\.9\.9: a published release, checked \d/
+    /Tallybound v9\.9\.9: a published release, checked \d/
   );
   const off = listed.getByRole('switch', {name: 'Check updates'});
   await expect(off).toBeChecked();
@@ -250,7 +250,7 @@ test('updates: this version, checked against the published releases as the devic
     )
   ).toContainText('A build that is not a published release');
   await expect(versionRow(await thisVersion(() => null))).toContainText(
-    'Not checked: tallybound could not get the list of releases'
+    'Not checked: Tallybound could not get the list of releases'
   );
 });
 
@@ -299,26 +299,26 @@ test("updates: the notice says what the check found; one that isn't a release is
 
   await waiting(null);
   await expect(notice).toContainText(
-    'A new version of tallybound is ready. Checking it…'
+    'A new version of Tallybound is ready. Checking it…'
   );
   await waiting({state: 'release', version: 'v9.9.9'});
   await expect(notice).toContainText(
-    'tallybound v9.9.9 is ready, a published release.'
+    'Tallybound v9.9.9 is ready, a published release.'
   );
   await notice.getByRole('button', {name: 'Reload'}).click();
   expect(await sent()).toEqual(['update']);
   await waiting({state: 'unchecked'});
   await expect(notice).toContainText(
-    'A new version of tallybound is ready. tallybound could not check it against the published releases.'
+    'A new version of Tallybound is ready. Tallybound could not check it against the published releases.'
   );
   await waiting({state: 'off'});
   await expect(notice).toHaveText(
-    /A new version of tallybound is ready\.\s*Reload/
+    /A new version of Tallybound is ready\.\s*Reload/
   );
 
   await waiting({state: 'not-release'});
   await expect(notice).toContainText(
-    'This update is not a published tallybound release. Possibly, a person changed it on the server.'
+    'This update is not a published Tallybound release. Possibly, a person changed it on the server.'
   );
   await expect(notice.getByRole('button', {name: 'Reload'})).toHaveCount(0);
   await notice.getByRole('button', {name: 'Use it anyway'}).click();

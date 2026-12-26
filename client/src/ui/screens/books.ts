@@ -1057,7 +1057,7 @@ function entryRow(app: App, a: RowAccount, e: Entry): TemplateResult {
 /**
  * Open the sheet to close an account.
  *
- * tallybound does not close an account while it holds money of a long-term
+ * Tallybound does not close an account while it holds money of a long-term
  * head, or while a long-term head owes it money (9b). Then the sheet tells
  * which head. It shows the transfer that makes this amount 0 (14b). If the
  * money of the account left in a transfer that did not name the head, the
@@ -1655,8 +1655,8 @@ function loanEdit(
       <label class="field"><span>That day</span><input type="date" max=${base ?? nothing} .value=${v.opened} @input=${upd('opened')} required></label>
       <div class="field ro"><span>Currency</span><span class="line">${currencyLabel(a.currency)}</span></div>
     </div>
-    ${Array.isArray(a.terms) && a.terms.length && !base && P !== a.principal ? html`<p class="help">tallybound will calculate the EMIs again from this amount. They end on the same day as before.</p>` : nothing}
-    ${leftThen !== null && leftThen > 0 ? html`<p class="help">tallybound will calculate the EMIs again from what was left on ${fullDay(base!)}, now ${formatAmount(leftThen, a.currency, a.minor)}. They end on the same day as before.</p>` : nothing}`;
+    ${Array.isArray(a.terms) && a.terms.length && !base && P !== a.principal ? html`<p class="help">Tallybound will calculate the EMIs again from this amount. They end on the same day as before.</p>` : nothing}
+    ${leftThen !== null && leftThen > 0 ? html`<p class="help">Tallybound will calculate the EMIs again from what was left on ${fullDay(base!)}, now ${formatAmount(leftThen, a.currency, a.minor)}. They end on the same day as before.</p>` : nothing}`;
 }
 
 /**
@@ -1782,7 +1782,7 @@ export function mainCurrencySheet(
    */
   const render =
     (): TemplateResult => html`<h2 class="title small">${wsName(app.workspace)}'s main currency</h2>
-    <p class="dim">New accounts start in it, and each one can use another. tallybound keeps totals apart by currency and converts nothing.</p>
+    <p class="dim">New accounts start in it, and each one can use another. Tallybound keeps totals apart by currency and converts nothing.</p>
     <div class="group"><div class="field"><span>Main currency</span><span class="line"><span>${v.currency ? currencyLabel(v.currency) : 'None picked yet'}</span>
       <button type="button" class="link" @click=${() =>
         pickCurrency(

@@ -30,9 +30,9 @@ IS_LOCAL = TALLYBOUND_HOST in ("localhost", "127.0.0.1", "::1")
 
 if _url.scheme == "http" and not IS_LOCAL:
     raise ImproperlyConfigured(
-        "tallybound must have HTTPS. Passkeys, the offline app, push and the "
+        "Tallybound must have HTTPS. Passkeys, the offline app, push and the "
         "storage on the device operate only on HTTPS or localhost. Put "
-        "tallybound behind an HTTPS reverse proxy. Then set "
+        "Tallybound behind an HTTPS reverse proxy. Then set "
         "TALLYBOUND_URL=https://... See the README, 'Serving over HTTPS'."
     )
 
@@ -52,7 +52,7 @@ if _url.scheme == "https":
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 
-# Usually tallybound runs on a subdomain of the domain of a person. It must not
+# Usually Tallybound runs on a subdomain of the domain of a person. It must not
 # force HTTPS on the other subdomains of that person, or preload them.
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 

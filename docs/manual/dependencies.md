@@ -1,6 +1,6 @@
 # Dependencies and images
 
-This page tells how to add or change a dependency of tallybound. A dependency is a Python package, an npm package, a base image, a service image or a GitHub Action. It also tells how to keep the image reproducible, and what to do when the `reproducible` job of CI fails.
+This page tells how to add or change a dependency of Tallybound. A dependency is a Python package, an npm package, a base image, a service image or a GitHub Action. It also tells how to keep the image reproducible, and what to do when the `reproducible` job of CI fails.
 
 - [Dependabot](#dependabot)
 - [Python packages](#python-packages)

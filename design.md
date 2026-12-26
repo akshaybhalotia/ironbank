@@ -1,6 +1,6 @@
 # Design
 
-This file tells how tallybound looks, feels and reads, and how to build screens that agree with this design. The product and technical decisions are in `prompt_enhancement.md` → `## Decisions`. The decisions that we made during the build are in `build.md`.
+This file tells how Tallybound looks, feels and reads, and how to build screens that agree with this design. The product and technical decisions are in `prompt_enhancement.md` → `## Decisions`. The decisions that we made during the build are in `build.md`.
 
 ## Where the design system lives
 
@@ -280,7 +280,7 @@ The first chart is the burndown of a loan. The app draws charts as SVG, with no 
 ## Illustrations
 
 - **Style:** line art with a 3px ink stroke and round caps, over a soft blob in the tint of the accent. Fills come from the group colors and the coin yellow.
-- **The set:** the scales (Reconcile: "{account} balances", `client/src/ui/screens/reconcile.ts:548`) and the tallybound safe with a ₹ coin (empty and waiting states).
+- **The set:** the scales (Reconcile: "{account} balances", `client/src/ui/screens/reconcile.ts:548`) and the Tallybound safe with a ₹ coin (empty and waiting states).
 - **Files:** `client/assets/illustrations`. Each part gets its color from its class (`blob`, `ink`, `sheet`, `coin`…), with styles in `base.css`. Thus, the parts follow the theme and the accent.
 
 ## The logo

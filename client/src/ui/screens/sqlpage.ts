@@ -608,7 +608,7 @@ function snippetSheet(app: App, s: State, x?: Snippet): void {
  */
 export function sqlConsole(app: App): TemplateResult {
   if (!app.hasConsole)
-    return html`${back}<h1 class="title">SQL console</h1><p class="help">This install of tallybound has no SQL console.</p>`;
+    return html`${back}<h1 class="title">SQL console</h1><p class="help">This install of Tallybound has no SQL console.</p>`;
   const s = copy(app);
   const id = viewId();
   const list = savedViews(app);
@@ -628,7 +628,7 @@ export function sqlConsole(app: App): TemplateResult {
  * @returns The line of text.
  */
 function made(app: App, s: State): TemplateResult {
-  return html`<p class="lede">A read-only copy of ${wsName(app.workspace)}, made ${since(new Date(s.made).toISOString())}. tallybound removes it when you leave the console.
+  return html`<p class="lede">A read-only copy of ${wsName(app.workspace)}, made ${since(new Date(s.made).toISOString())}. Tallybound removes it when you leave the console.
     <button class="link" @click=${() => fresh(app)}>Make a fresh copy</button></p>`;
 }
 
@@ -699,7 +699,7 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
             try {
               s.editor?.format();
             } catch (e) {
-              s.error = `tallybound could not format it: ${sentence(e)}`;
+              s.error = `Tallybound could not format it: ${sentence(e)}`;
               app.requestUpdate();
             }
           }}>Format</button>

@@ -2304,7 +2304,7 @@ export class Engine {
    * @param password - The password.
    * @returns The auth key, the password key, and the challenge of the server
    *   (or null).
-   * @throws Error if the server asks for password settings that tallybound does
+   * @throws Error if the server asks for password settings that Tallybound does
    *   not permit.
    * @throws ApiError if the device is offline or the server gives an error.
    * @throws Malformed if the answer of the server has a field of the wrong
@@ -2331,7 +2331,7 @@ export class Engine {
     };
     if (salt.length !== 16 || !within('opslimit') || !within('memlimit')) {
       throw new Error(
-        'the server asked for password settings that tallybound does not allow. Possibly, a person tampered with the server'
+        'the server asked for password settings that Tallybound does not allow. Possibly, a person tampered with the server'
       );
     }
     const [authKey, passwordKey] = wire.splitPassword(
@@ -2356,7 +2356,7 @@ export class Engine {
    *
    * @param o - The username, the password and the name of the device.
    * @returns The status after the sign-in: ready or locked.
-   * @throws Error if the server asks for password settings that tallybound does
+   * @throws Error if the server asks for password settings that Tallybound does
    *   not permit, or if the keys of the account do not match.
    * @throws ApiError if the server refuses the sign-in.
    * @throws Malformed if a value from the server has an incorrect type.
@@ -3944,7 +3944,7 @@ export class Engine {
         ref: wire.hex(x.entity),
       });
       return {
-        title: readers.opt(readers.str)(ws.record()?.name) ?? 'tallybound',
+        title: readers.opt(readers.str)(ws.record()?.name) ?? 'Tallybound',
         body: r.text,
       };
     }
@@ -3969,7 +3969,7 @@ export class Engine {
       const maker = owner
         ? `${alertName(ws.entity('profile', wire.fromHex(owner))?.fields.name)}'s device`
         : null;
-      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'tallybound';
+      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'Tallybound';
       return {
         title: name,
         body: snapshotText(
@@ -3994,9 +3994,9 @@ export class Engine {
     const e = did ? ws.entity(x.type, x.entity) : null;
     const body =
       (e && this.alertText(ws, x.type, did!, e.fields, by)) ??
-      `${by} ${did === 'create' ? 'added' : did === 'delete' ? 'deleted' : did === 'restore' ? 'restored' : did ? 'changed' : 'made a change to'} an entry with one of your accounts. Open tallybound to see which.`;
+      `${by} ${did === 'create' ? 'added' : did === 'delete' ? 'deleted' : did === 'restore' ? 'restored' : did ? 'changed' : 'made a change to'} an entry with one of your accounts. Open Tallybound to see which.`;
     return {
-      title: readers.opt(readers.str)(ws.record()?.name) ?? 'tallybound',
+      title: readers.opt(readers.str)(ws.record()?.name) ?? 'Tallybound',
       body,
     };
   }

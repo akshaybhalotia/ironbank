@@ -1,9 +1,9 @@
 ---
 title: "Offline and sync"
-description: "How tallybound keeps a copy on each device, what works offline, how changes sync, and what the app does when a change cannot count."
+description: "How Tallybound keeps a copy on each device, what works offline, how changes sync, and what the app does when a change cannot count."
 ---
 
-tallybound keeps a copy of your workspaces on each device. Thus, you can read your data and add spends without a connection. When the device is online again, it syncs: it sends your changes and gets the changes of the other members.
+Tallybound keeps a copy of your workspaces on each device. Thus, you can read your data and add spends without a connection. When the device is online again, it syncs: it sends your changes and gets the changes of the other members.
 
 ## How it works
 
@@ -20,13 +20,13 @@ tallybound keeps a copy of your workspaces on each device. Thus, you can read yo
 - While the app is open and online, the device gets the changes of other members immediately (live updates).
 - When the app opens or wakes, it first gets the new changes. The status line shows **Checking for changes**, then **Synced**.
 - When the device is offline, the status line shows **Offline**, and a notice says "Offline. What you see is saved on this [device]."
-- If a sync fails, a notice says "Could not sync [workspace]. tallybound tries again in a minute." Tap **Try now** to try again at once.
+- If a sync fails, a notice says "Could not sync [workspace]. Tallybound tries again in a minute." Tap **Try now** to try again at once.
 
 ### Many tabs
 
-You can open tallybound in many tabs on one device. One tab does the work with the server and the storage. The other tabs send their work to it. When that tab closes, a different tab does the work.
+You can open Tallybound in many tabs on one device. One tab does the work with the server and the storage. The other tabs send their work to it. When that tab closes, a different tab does the work.
 
-If the tab that did the work closed during an action, the app shows "Another tallybound tab closed before this finished. Check, then try again." Look at the item. If the change is not there, do it again.
+If the tab that did the work closed during an action, the app shows "Another Tallybound tab closed before this finished. Check, then try again." Look at the item. If the change is not there, do it again.
 
 ### What works offline
 
@@ -67,7 +67,7 @@ The workspace switcher and the status screen of a workspace show its state:
 | State | What it means | What to do |
 | --- | --- | --- |
 | **Cannot verify. Syncing stopped** | The server sent changes that are not correct. The device stopped the sync. The data on the device is as it was before. | Tap **Check again**. If it continues, tap **Copy details** and send them to the person who runs the server. |
-| **Needs a newer tallybound. Reload to update** | A member used a newer version of the app. This version cannot read the change. No data is lost. | Tap **Reload to update**. |
+| **Needs a newer Tallybound. Reload to update** | A member used a newer version of the app. This version cannot read the change. No data is lost. | Tap **Reload to update**. |
 | **Not on the server any more. This device keeps your copy** | You are no longer a member, or the server lost the workspace. | Read your copy. To remove it, tap **Remove [workspace] from this device**. |
 
 If the server kept changes that the rules do not allow, a notice says "The server stored a change to [workspace] that is not correct." Tap **Details**. All devices ignore these changes, and the sync continues.
@@ -102,11 +102,11 @@ All members sync. Only members who can write keep a copy on the device. See [Mem
 <details>
 <summary>{"I added a spend offline. Where is it on my other device?"}</summary>
 
-  It is on the device where you added it. It syncs when that device is online again and opens tallybound.
+  It is on the device where you added it. It syncs when that device is online again and opens Tallybound.
 
 </details>
 <details>
-<summary>{"Can a viewer use tallybound offline?"}</summary>
+<summary>{"Can a viewer use Tallybound offline?"}</summary>
 
   No. A viewer keeps no copy on the device, so the device must get the data from the server each time.
 
@@ -120,6 +120,6 @@ All members sync. Only members who can write keep a copy on the device. See [Mem
 <details>
 <summary>{"I signed out, and the app asked about changes that are not synced."}</summary>
 
-  Your device has changes that it did not send. If you sign out now, tallybound erases them. Tap **Stay signed in**, go online, and let the changes sync. Then sign out. See [Devices](/safety/devices#sign-out-of-this-device).
+  Your device has changes that it did not send. If you sign out now, Tallybound erases them. Tap **Stay signed in**, go online, and let the changes sync. Then sign out. See [Devices](/safety/devices#sign-out-of-this-device).
 
 </details>

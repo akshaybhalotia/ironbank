@@ -1,4 +1,4 @@
-"""Hold the tallybound Django project. Django loads the Celery app with it."""
+"""Hold the Tallybound Django project. Django loads the Celery app with it."""
 
 from .celery import app as celery_app
 

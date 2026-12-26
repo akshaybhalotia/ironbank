@@ -499,7 +499,7 @@ export class App extends LitElement {
         (this.status === 'signed_out' || this.status === 'session_expired'))
     )
       // Show this while the engine starts.
-      return html`<div class="solo"><div class="solo-top"><span class="mark"><ib-logo name="mark"></ib-logo>tallybound</span></div></div>`;
+      return html`<div class="solo"><div class="solo-top"><span class="mark"><ib-logo name="mark"></ib-logo>Tallybound</span></div></div>`;
     const screen =
       this.status === 'signed_out' || this.status === 'session_expired'
         ? signedOut(this)

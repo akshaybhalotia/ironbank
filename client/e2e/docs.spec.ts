@@ -28,7 +28,7 @@ async function watch(page: Page): Promise<string[]> {
 test('the guide works in its sandbox, with its search', async ({page}) => {
   const problems = await watch(page);
   await page.goto('/docs/');
-  await expect(page.locator('h1')).toHaveText('tallybound user guide');
+  await expect(page.locator('h1')).toHaveText('Tallybound user guide');
   expect(await page.evaluate(() => origin), 'an origin of its own').toBe(
     'null'
   );
@@ -74,5 +74,5 @@ test('the service worker of the app lets the guide through', async ({
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.goto('/docs/');
-  await expect(page.locator('h1')).toHaveText('tallybound user guide');
+  await expect(page.locator('h1')).toHaveText('Tallybound user guide');
 });

@@ -1,15 +1,15 @@
 ---
 title: "Debts between members"
-description: "How to record that one member paid for another, how tallybound calculates who owes whom, and how to settle a debt."
+description: "How to record that one member paid for another, how Tallybound calculates who owes whom, and how to settle a debt."
 ---
 
-In a household, a member sometimes pays for a different member outside the budget, for example for a haircut, tickets or money lent. Record this as a debt. tallybound then shows who owes whom, and you can settle the debt with a transfer or outside tallybound.
+In a household, a member sometimes pays for a different member outside the budget, for example for a haircut, tickets or money lent. Record this as a debt. Tallybound then shows who owes whom, and you can settle the debt with a transfer or outside Tallybound.
 
 ## How it works
 
-- A debt is only in the household. "Only in [household]: nobody's books change. tallybound tells each member that it names."
+- A debt is only in the household. "Only in [household]: nobody's books change. Tallybound tells each member that it names."
 - A debt names the member who paid, and the members it was for. The part of each member who did not pay is owed to the member who paid. The part of the member who paid is not owed to anybody.
-- tallybound calculates one amount for each pair of members and each currency:
+- Tallybound calculates one amount for each pair of members and each currency:
   - It looks at each debt and settling, oldest first.
   - Each one first clears the open amounts in the other direction, oldest first.
   - The remainder stays open.
@@ -28,7 +28,7 @@ In a household, a member sometimes pays for a different member outside the budge
 - "[member] and [member] are square", with the currency if it is not the main currency.
 - Below each pair, its debts and settlings, oldest first:
   - A debt shows its note, or "Paid for someone", and "Paid by [member] for [member], [date]".
-  - A settling shows "[member] settled with [member]", and "By transfer, [date]" or "Outside tallybound, [date]".
+  - A settling shows "[member] settled with [member]", and "By transfer, [date]" or "Outside Tallybound, [date]".
 
 ## Who can do this
 
@@ -66,12 +66,12 @@ With **Evenly**, if the amount does not divide equally, the first members in the
 6. Change **When** if necessary, and type a **Note** if you want.
 7. Tap **Settle**.
 
-For a transfer, the sheet says "Any account in [household]'s books: its own, or ones members let it use. tallybound also records it as a transfer."
+For a transfer, the sheet says "Any account in [household]'s books: its own, or ones members let it use. Tallybound also records it as a transfer."
 
 - The accounts must be open, in the currency of the debt, and not loans.
 - A transfer cannot go from the account of a member to the account of a member.
 - **From** starts with an account of the member who owes. **To** starts with an account of the member who gets the money.
-- If no two accounts fit, the sheet says "No two accounts in [household]'s books fit, so it is settled outside tallybound."
+- If no two accounts fit, the sheet says "No two accounts in [household]'s books fit, so it is settled outside Tallybound."
 
 ### Change or delete a debt
 

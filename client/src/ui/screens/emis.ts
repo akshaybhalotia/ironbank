@@ -505,7 +505,7 @@ function stillThere(app: App, transfer: EmiEntry): void {
   app.error = '';
   app.openSheet(
     () => html`<h2 class="title small">The transfer is not deleted</h2>
-    <p>tallybound saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice.</p>
+    <p>Tallybound saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>

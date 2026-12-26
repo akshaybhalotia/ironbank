@@ -1,6 +1,6 @@
 # The map of the code
 
-This page tells which folder and which module holds each part of tallybound. Each source file starts with a comment that tells what it holds ([STYLE.md, "Doc comments"](../../STYLE.md#doc-comments)). Read that comment first when you open a file. [How data moves](data-flow.md) tells how the parts work together.
+This page tells which folder and which module holds each part of Tallybound. Each source file starts with a comment that tells what it holds ([STYLE.md, "Doc comments"](../../STYLE.md#doc-comments)). Read that comment first when you open a file. [How data moves](data-flow.md) tells how the parts work together.
 
 - [The top level](#the-top-level)
 - [The server](#the-server)
@@ -130,7 +130,7 @@ These modules have no side effects. The engine reads the data and gives plain va
 | `src/money.ts` | The formats of amounts and currencies |
 | `src/months.ts` | The months of a workspace and the month's day |
 | `src/loan.ts` | The plan of a loan: the EMIs, the principal and the interest |
-| `src/reconcile.ts` | The difference between the bank and tallybound, and the likely cause |
+| `src/reconcile.ts` | The difference between the bank and Tallybound, and the likely cause |
 | `src/home.ts` | The share of each member of a household |
 | `src/holdings.ts` | Which accounts hold the money of a long-term budget head |
 | `src/debts.ts` | The debts between members |

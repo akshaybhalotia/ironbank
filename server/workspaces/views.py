@@ -60,7 +60,7 @@ def _membership(request, workspace_id) -> Membership:
         raise ApiError(
             404,
             "not_found",
-            "tallybound cannot find this workspace, or you are not a member of it.",
+            "Tallybound cannot find this workspace, or you are not a member of it.",
         )
     return m
 

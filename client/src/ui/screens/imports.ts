@@ -1,4 +1,4 @@
-// The import of tallybound's template or a bank's CSV (build.md, PR 7).
+// The import of Tallybound's template or a bank's CSV (build.md, PR 7).
 // The app reads the file on this device. It does not keep the file (16a).
 // The user selects the accounts.
 // For a bank's file, the user tells which column is which, one time for each
@@ -194,7 +194,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   };
   const today = localDay();
 
-  /** Save tallybound's template as a CSV file, with the selected accounts. */
+  /** Save Tallybound's template as a CSV file, with the selected accounts. */
   const download = () => {
     const blob = new Blob([template(v.chosen.map(id => byId(id).name))], {
       type: 'text/csv',
@@ -347,7 +347,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           app.requestUpdate();
         }}>
           <option value="" ?selected=${c.names.tags === undefined}>No tags column</option>${t.header.filter(h => h !== '').map(h => html`<option ?selected=${c.names.tags === h}>${h}</option>`)}</select></label></div>
-      ${c.names.tags !== undefined ? html`<p class="help">If one cell has several tags, tallybound splits them at each semicolon or comma.</p>` : nothing}
+      ${c.names.tags !== undefined ? html`<p class="help">If one cell has several tags, Tallybound splits them at each semicolon or comma.</p>` : nothing}
       <p class="sub-h">Dates are written as</p>
       ${
         dates.possible.length
@@ -358,7 +358,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
                   app.requestUpdate();
                 }}><span>${FORMAT_WORD(f, dates.example!)}</span></label>`
             )}</div>`
-          : html`<p class="help">tallybound cannot read this column's dates as dates.</p>`
+          : html`<p class="help">Tallybound cannot read this column's dates as dates.</p>`
       }
       <p class="sub-h">Amounts are written as</p>
       <div class="seg" role="radiogroup" aria-label="Amounts are written as">${decimals.map(
@@ -817,7 +817,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           v.allTags = readers.fieldValue(ev.target);
           app.requestUpdate();
         }}></label></div>
-        ${v.cut ? html`<p class="help">${v.cut === 1 ? '1 tag is' : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so tallybound does not add ${v.cut === 1 ? 'it' : 'them'}.</p>` : nothing}
+        ${v.cut ? html`<p class="help">${v.cut === 1 ? '1 tag is' : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so Tallybound does not add ${v.cut === 1 ? 'it' : 'them'}.</p>` : nothing}
         <div class="list">${items.map(rowView)}</div>
         ${v.saving ? html`<p class="help" role="status">Saving ${v.saving.toLocaleString('en-IN')} entries…</p>` : nothing}
         ${error(app.error)}${offline(app, 'import')}
@@ -842,7 +842,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       <p class="sub-h">Into</p>
       <div class="chips" role="group" aria-label="Into">${accounts.map(a => html`<label><input type="checkbox" .checked=${v.chosen.includes(a.id)} @change=${toggle(a.id)}><span>${a.name}</span></label>`)}</div>
       ${v.notice ? html`<div class="notice info"><i></i><p>${v.notice}</p></div>` : nothing}
-      <p class="help">Choose a bank's CSV, or use tallybound's template. tallybound reads the file on this device and does not keep it.</p>
+      <p class="help">Choose a bank's CSV, or use Tallybound's template. Tallybound reads the file on this device and does not keep it.</p>
       ${error(app.error)}${offline(app, 'import')}
       <div class="actions"><button class="pill quiet" ?disabled=${!v.chosen.length} @click=${download}>Download the template</button>
         <label class="pill file ${!v.chosen.length || !app.online ? 'off' : ''}">${v.notice ? 'Choose another file' : 'Choose a file'}<input type="file" accept=".csv,text/csv" hidden ?disabled=${!v.chosen.length || !app.online}

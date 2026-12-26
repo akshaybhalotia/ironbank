@@ -4175,7 +4175,7 @@ test(
 );
 
 test(
-  'debts between members (step 4, part 2): a split as its parts, told to whoever it names; netted, part-paid by transfer, then settled outside tallybound to All square',
+  'debts between members (step 4, part 2): a split as its parts, told to whoever it names; netted, part-paid by transfer, then settled outside Tallybound to All square',
   opts,
   async () => {
     const {earner, ws} = await household();
@@ -4279,7 +4279,7 @@ test(
       'the money moved'
     );
 
-    // Partner settles the rest outside tallybound, as one of the two (4a).
+    // Partner settles the rest outside Tallybound, as one of the two (4a).
     // The result is "All square".
     await s.syncAll();
     await s.settleUp(ws, {

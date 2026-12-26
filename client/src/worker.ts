@@ -291,7 +291,7 @@ function resendUnanswered(): void {
         id: c.id,
         error: {
           message:
-            'Another tallybound tab closed before this finished. Check, then try again.',
+            'Another Tallybound tab closed before this finished. Check, then try again.',
           code: 'try_again',
         },
       });

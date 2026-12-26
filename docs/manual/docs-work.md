@@ -71,7 +71,7 @@ This page tells how to write doc comments and how to examine the text of the doc
 
 ## The user guide
 
-The user guide is for the persons who use the app. Its pages are in `user-docs/`, one MDX page for each feature. Starlight builds them into static pages with a search index (`docs-site/`). The server of each copy of tallybound sends the guide of its own version at `/docs/`. In the app, the About part of Settings has the row "User guide", with the link "How to use tallybound".
+The user guide is for the persons who use the app. Its pages are in `user-docs/`, one MDX page for each feature. Starlight builds them into static pages with a search index (`docs-site/`). The server of each copy of Tallybound sends the guide of its own version at `/docs/`. In the app, the About part of Settings has the row "User guide", with the link "How to use tallybound".
 
 ### Change a page of the user guide
 
@@ -105,7 +105,7 @@ The user guide is for the persons who use the app. Its pages are in `user-docs/`
 - **The build:** `npm run build` in `docs-site/` runs `pages.ts`, then `astro build`, with the telemetry of Astro off. `pages.ts` copies the pages into `docs-site/src/content/docs/`, which git does not track. The output is in `docs-site/dist/`.
 - **The values of the build** come from the environment. `docs-site/astro.config.mjs` lists them: `DOCS_BASE`, `DOCS_SITE`, `PUBLIC_DOCS_VERSION`, `PUBLIC_DOCS_VERSIONS` and `PUBLIC_DOCS_HOME`.
 - **The image:** the `docs` stage of the `Dockerfile` builds the guide. The `runtime` stage copies `docs-site/dist/` to `/docs-site/dist/`. The `docs-out` stage holds only the built pages, for `docker build --target docs-out --output <folder>`.
-- **The version line:** in the image, it names the version (`TALLYBOUND_VERSION`). If `TALLYBOUND_REPO` is set, it also links to `https://<owner>.github.io/<repo>/`, the guides of all versions. A local build shows "a build of tallybound that is not a release".
+- **The version line:** in the image, it names the version (`TALLYBOUND_VERSION`). If `TALLYBOUND_REPO` is set, it also links to `https://<owner>.github.io/<repo>/`, the guides of all versions. A local build shows "a build of Tallybound that is not a release".
 - **The server:** `SendFiles` (`server/tallybound/middleware.py`) sends the files from `DOCS_DIR`. `docs_headers` (`server/tallybound/settings.py`) adds the `Content-Security-Policy` `DOCS_CSP` and `Access-Control-Allow-Origin: *`. A path in `/docs/` that the guide does not have gets the "not found" page of the guide (`docs_missing`).
 - **The sandbox:** `DOCS_CSP` starts with `sandbox allow-scripts`. Thus the browser gives the guide an origin of its own. Scripts of the guide cannot read the keys and the data of the app, and its requests do not send the session cookie. Do not add `allow-same-origin`.
 - **The service worker** of the app does not answer for `/docs/` (`client/src/sw.ts`). Thus the browser gets the guide, not the page of the app.

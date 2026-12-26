@@ -2,7 +2,7 @@
 // "Over and under" and "Trends", for a range of budget months. Each screen
 // shows the amounts by currency, or all of them in the main currency.
 // Decisions: round 1, 2a–7a and 17a. Round 2, 1a–3a and 7a. PR 1, 1a–8a.
-// The device calculates the data. tallybound does not keep the results.
+// The device calculates the data. Tallybound does not keep the results.
 import {html, nothing, svg, type TemplateResult} from 'lit';
 import {may} from './entries.ts';
 import type {App} from '../app.ts';

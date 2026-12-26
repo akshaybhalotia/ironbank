@@ -163,7 +163,7 @@ export function repeatRows(
       !r.on
         ? nothing
         : opts.emi
-          ? html`<p class="help">Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and tallybound calculates its amount and split on that day.</p>`
+          ? html`<p class="help">Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and Tallybound calculates its amount and split on that day.</p>`
           : html`<div class="field"><span>Every</span><span class="every">
         <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', readers.fieldValue(e.target))}>
         <select aria-label="Unit" @change=${(e: Event) => set('unit', readers.elementOf(e.target, HTMLSelectElement).value)}>${Object.entries(

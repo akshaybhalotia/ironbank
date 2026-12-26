@@ -1,6 +1,6 @@
 # Examine the crypto, the protocol and a release
 
-This page gives procedures to examine tallybound with no help from its authors. Each procedure tells where the code is, which commands find it, and what to compare it with. The contract is [protocol.md](../../protocol.md). The threat model is in [protocol.md, "Threat model"](../../protocol.md#threat-model).
+This page gives procedures to examine Tallybound with no help from its authors. Each procedure tells where the code is, which commands find it, and what to compare it with. The contract is [protocol.md](../../protocol.md). The threat model is in [protocol.md, "Threat model"](../../protocol.md#threat-model).
 
 - [The crypto](#the-crypto)
 - [The protocol](#the-protocol)

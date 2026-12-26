@@ -1,4 +1,4 @@
-"""Hold the middleware of tallybound.
+"""Hold the middleware of Tallybound.
 
 - ``RevokedDevice`` ends the sessions of revoked devices.
 - ``RenewSession`` keeps the sessions of devices in use.
