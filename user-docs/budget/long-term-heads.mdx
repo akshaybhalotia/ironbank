@@ -1,9 +1,9 @@
 ---
 title: "Long-term heads"
-description: "How tallybound tells which accounts hold the money of yearly, every-few-years and target heads, and how to move that money."
+description: "How Tallybound tells which accounts hold the money of yearly, every-few-years and target heads, and how to move that money."
 ---
 
-Yearly, every-few-years and target heads are long-term heads. They keep the money that they get, for a later spend. Often you keep this money in a different account, for example a deposit. tallybound tells you which accounts hold the money of each long-term head, and if this agrees with the money that the head saved.
+Yearly, every-few-years and target heads are long-term heads. They keep the money that they get, for a later spend. Often you keep this money in a different account, for example a deposit. Tallybound tells you which accounts hold the money of each long-term head, and if this agrees with the money that the head saved.
 
 ## How it works
 
@@ -13,7 +13,7 @@ Yearly, every-few-years and target heads are long-term heads. They keep the mone
   - Each [transfer](/books/transfers-and-income) that names the head in its **For** field adds to the account that it goes into.
   - A transfer for the head removes money from the account that it comes from, but never more than that account holds for the head.
   - A spend or a refund on the head, from an account that holds its money, changes what that account holds.
-  - The money that an account had for the head before tallybound. An earner adds this amount. See [Add an earlier amount](#add-an-earlier-amount).
+  - The money that an account had for the head before Tallybound. An earner adds this amount. See [Add an earlier amount](#add-an-earlier-amount).
 - If a spend is more than the money that an account holds for the head, the head owes the account the difference. Each month's money for the head then goes back into that account first.
 - An account can hold money for a head only if it is in the currency of the head. It must not be a card, a loan or an account that you owe. In a household, only the accounts of the household can hold this money.
 - An account cannot close while it holds money for a head, or while a head owes it money. See [Accounts](/books/accounts).
@@ -36,12 +36,12 @@ The row of the head on the Budget screen shows "[amount] not moved yet" when the
 
 When a month starts, the Budget shows earners the list **Long-term money to move**.
 
-- Each row shows the head and "[amount] into [account]". If tallybound does not know the account, the row says "into an account you pick".
+- Each row shows the head and "[amount] into [account]". If Tallybound does not know the account, the row says "into an account you pick".
 - The amount is the money that the head got this month, less the money that moved for it after that. It is never more than the gap.
 - **Not now** hides the list until Budget opens again.
 - The list stays until the month ends. After that, the money counts as not moved.
 
-tallybound picks the account in this sequence:
+Tallybound picks the account in this sequence:
 
 1. An account that the head owes.
 2. The account of the last transfer for the head.
@@ -72,7 +72,7 @@ Earlier amounts must have a connection.
 
 ### Add an earlier amount
 
-Add the money that an account had for a head before you started with tallybound.
+Add the money that an account had for a head before you started with Tallybound.
 
 1. Open the page of the head.
 2. Tap **Add an account**.
@@ -80,14 +80,14 @@ Add the money that an account had for a head before you started with tallybound.
 4. In **Holds already**, type the amount.
 5. Tap **Save**.
 
-The sheet says: "Money that was there before you started with tallybound. To fix it later, delete it and add it again." Each account can have one earlier amount for each head. The page then shows "[account] had [amount] for it before tallybound."
+The sheet says: "Money that was there before you started with Tallybound. To fix it later, delete it and add it again." Each account can have one earlier amount for each head. The page then shows "[account] had [amount] for it before Tallybound."
 
 When all the accounts that fit have an earlier amount, the sheet says "Every account that can hold [head]'s money says what it had: in [currency], not a card or a loan." Tap **Close**.
 
 ### Delete an earlier amount
 
 1. On the page of the head, tap **Delete** next to the earlier amount.
-2. Read: "[account] had [amount] for [head] before tallybound. If you delete it, tallybound removes that amount from what it holds. You can add it again."
+2. Read: "[account] had [amount] for [head] before Tallybound. If you delete it, Tallybound removes that amount from what it holds. You can add it again."
 3. Tap **Delete**, or **Keep it**.
 
 ## How it works with other features

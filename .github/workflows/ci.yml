@@ -78,7 +78,7 @@ jobs:
         run: grep -E '^(Python|TypeScript|Text):' docs.txt >> "$GITHUB_STEP_SUMMARY"
 
   boot:
-    # Build the real runtime image and start all the containers, as a person who hosts tallybound does.
+    # Build the real runtime image and start all the containers, as a person who hosts Tallybound does.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -106,7 +106,7 @@ jobs:
           curl -fsS -o /dev/null "http://127.0.0.1:3000/assets/$font"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/gallery/)" = 404  # the image does not contain the gallery
           # The user guide, in its sandbox, with its search index.
-          curl -fsS -D docs-headers.txt http://127.0.0.1:3000/docs/ | grep -q 'tallybound user guide'
+          curl -fsS -D docs-headers.txt http://127.0.0.1:3000/docs/ | grep -q 'Tallybound user guide'
           grep -qi "content-security-policy: sandbox allow-scripts;" docs-headers.txt
           curl -fsS -o /dev/null http://127.0.0.1:3000/docs/pagefind/pagefind.js
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/docs/no-such-page/)" = 404

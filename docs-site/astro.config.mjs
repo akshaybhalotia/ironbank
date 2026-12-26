@@ -22,7 +22,7 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [
     starlight({
-      title: 'tallybound user guide',
+      title: 'Tallybound user guide',
       favicon: '/favicon.png',
       logo: {src: './src/assets/logo.svg'},
       sidebar,

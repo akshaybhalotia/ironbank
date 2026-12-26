@@ -1,5 +1,5 @@
 // The functions that reconcile an account (build.md, Step 2). They find how far
-// apart the bank and tallybound are. They also find the likely cause when the two
+// apart the bank and Tallybound are. They also find the likely cause when the two
 // do not agree. Amounts are in the smallest unit of the account, with the sign
 // that the account holds them with. The `moved` of an entry is what it adds to
 // the account.
@@ -16,13 +16,13 @@ export type Cause = {
 };
 
 /**
- * Calculate how far apart the bank and tallybound are.
+ * Calculate how far apart the bank and Tallybound are.
  *
  * @param bank - The amount that the bank shows.
  * @param base - The base amount.
  * @param entries - The entries. Only the ticked entries count.
  * @returns The amount of the bank, minus the base and all ticked entries. This
- *   is zero when the bank and tallybound agree.
+ *   is zero when the bank and Tallybound agree.
  */
 export const apart = (
   bank: number,

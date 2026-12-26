@@ -1,6 +1,6 @@
 # Find the cause of a problem
 
-This page tells how to find the cause of a problem in each part of tallybound. It tells where each part keeps its log and its data, and which tools show them. Each section names the code, so that you can read it next.
+This page tells how to find the cause of a problem in each part of Tallybound. It tells where each part keeps its log and its data, and which tools show them. Each section names the code, so that you can read it next.
 
 - [The server](#the-server)
 - [The screens](#the-screens)
@@ -346,7 +346,7 @@ Other refusals of the endpoint `workspaces/<id>/log` (`workspace_log` in `server
 - **The job prints `0`:** no reminder is due. Or, the recipient left the workspace, and the job deleted the reminder.
 - **The job prints a number, but no notification shows:** look for the warning `push to a device failed with status` in the log. If there is no warning, the push service accepted the message. Then look at the device.
 - **An iPhone gets no notifications:** the app must be on the Home Screen. A Safari tab gets no notifications ([TESTING.md, "Notifications"](../../TESTING.md#notifications)). If the server has no public HTTPS name, set `VAPID_SUBJECT`.
-- **The notification shows only a general text:** no tallybound window was open to decrypt it. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
+- **The notification shows only a general text:** no Tallybound window was open to decrypt it. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
 - **A device does not get notifications after a change of the VAPID key:** the device sends its subscription again only after 24 hours. On the device, turn notifications off and on in Settings.
 
 TESTING.md, ["Sealed alerts"](../../TESTING.md#sealed-alerts), gives the same procedure for the test server of `bin/device`. The browser tests replace the push service only in Chromium.

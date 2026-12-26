@@ -97,7 +97,7 @@ async function checked(
   if (!res.ok || (!want && !STRICT)) return res;
   const body = await res.arrayBuffer();
   if (!want || (await sha256hex(body)) !== want)
-    return new Response(`${path} is not this version of tallybound's.`, {
+    return new Response(`${path} is not this version of Tallybound's.`, {
       status: 502,
     });
   return new Response(body, {
@@ -172,7 +172,7 @@ sw.addEventListener('fetch', e => {
 // that the worker shows (protocol.md, Push notifications).
 const TEXTS: Record<string, string> = {
   'join-waiting':
-    'Someone asked to join one of your workspaces. Open tallybound to let them in.',
+    'Someone asked to join one of your workspaces. Open Tallybound to let them in.',
   'member-joined': 'Someone joined one of your households.',
   'let-in': 'An earner let you in to a household.',
   'invite-cancelled': 'Someone canceled the invite that you used.',
@@ -181,18 +181,18 @@ const TEXTS: Record<string, string> = {
   'role-changed': 'Your role in one of your households changed.',
   removed: 'An earner removed you from one of your households.',
   'entry-changed':
-    'Someone changed one of your entries. Open tallybound to see which.',
+    'Someone changed one of your entries. Open Tallybound to see which.',
   'entry-deleted':
-    'Someone deleted one of your entries. Open tallybound to see which.',
+    'Someone deleted one of your entries. Open Tallybound to see which.',
   'entry-restored':
-    'Someone restored one of your entries. Open tallybound to see which.',
+    'Someone restored one of your entries. Open Tallybound to see which.',
 };
 // For a type from a newer server. The worker must show a notification.
-const GENERAL = 'Something changed in tallybound. Open it to see what.';
-// For a sealed alert when no tallybound tab is open to read it. This worker holds
+const GENERAL = 'Something changed in Tallybound. Open it to see what.';
+// For a sealed alert when no Tallybound tab is open to read it. This worker holds
 // no keys (answer 15a), and does not know the kind of the alert.
 const SEALED =
-  'There is news from one of your workspaces. Open tallybound to see it.';
+  'There is news from one of your workspaces. Open Tallybound to see it.';
 
 sw.addEventListener('push', e => {
   let got: unknown = {};
@@ -208,7 +208,7 @@ sw.addEventListener('push', e => {
     return;
   }
   e.waitUntil(
-    sw.registration.showNotification('tallybound', {
+    sw.registration.showNotification('Tallybound', {
       icon: ICON,
       body: TEXTS[type] ?? GENERAL,
       tag: TEXTS[type] ? type : 'general',
@@ -243,7 +243,7 @@ async function sealed(text: string): Promise<void> {
       body: read.body,
       icon: ICON,
     });
-  return sw.registration.showNotification('tallybound', {
+  return sw.registration.showNotification('Tallybound', {
     icon: ICON,
     body: read === null ? GENERAL : SEALED,
     tag: read === null ? 'general' : 'sealed',

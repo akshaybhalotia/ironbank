@@ -1,6 +1,6 @@
 # The rules that a change must keep
 
-This page lists the design rules of tallybound. A change that breaks one of these rules is not correct, also if all the tests pass. Each rule gives the cause in one line and a link to the doc that gives the full decision. Use this page when you plan a change and when you examine one ([Examine a pull request](code-review.md)).
+This page lists the design rules of Tallybound. A change that breaks one of these rules is not correct, also if all the tests pass. Each rule gives the cause in one line and a link to the doc that gives the full decision. Use this page when you plan a change and when you examine one ([Examine a pull request](code-review.md)).
 
 - [Privacy and trust](#privacy-and-trust)
 - [Crypto](#crypto)

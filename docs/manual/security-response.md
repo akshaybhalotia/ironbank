@@ -1,6 +1,6 @@
 # Leaks, vulnerabilities and attacks
 
-This page is for maintainers and server owners. It tells what to do when a secret leaks, when a person reports a vulnerability, or when a dependency has an advisory. It also tells what to do for a lost device, a server that a person attacked, and a bad release. [SECURITY.md](../../SECURITY.md) tells reporters how to send a report. [protocol.md, "Threat model"](../../protocol.md#threat-model) tells what tallybound protects.
+This page is for maintainers and server owners. It tells what to do when a secret leaks, when a person reports a vulnerability, or when a dependency has an advisory. It also tells what to do for a lost device, a server that a person attacked, and a bad release. [SECURITY.md](../../SECURITY.md) tells reporters how to send a report. [protocol.md, "Threat model"](../../protocol.md#threat-model) tells what Tallybound protects.
 
 - [A leaked secret](#a-leaked-secret)
 - [A vulnerability report](#a-vulnerability-report)

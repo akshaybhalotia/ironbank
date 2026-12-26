@@ -1,7 +1,7 @@
 <!-- PROJECT LOGO -->
 <div align="center">
-  <img src="client/assets/illustrations/logo.svg" width="96" height="96" alt="The tallybound logo: a ledger with a strap and a wax seal">
-  <h2>tallybound</h2>
+  <img src="client/assets/illustrations/logo.svg" width="96" height="96" alt="The Tallybound logo: a ledger with a strap and a wax seal">
+  <h2>Tallybound</h2>
 
   A self-hosted app for the money of a household, with end-to-end encryption: accounts, budgets and the division of expenses.
   <br />
@@ -52,12 +52,12 @@
 
 > **Status:** in development. Step 1 is built: the server, the engine of the app, and its screens for accounts, devices, households and members. Step 2 is built. Books has accounts and the main currency of each workspace, with transfers and income between the accounts. Books also has the reconciliation with the bank, with corrections, and loans with their schedules and burndowns. A household can also use an account of a member, and the Log lists all the entries, with filters and search. Work on step 3 continues. Step 3 has budget heads in groups, and spends and refunds on them (which work offline). It also has transfers of money between budget heads, the sum in Books, and months. The months show the ledger of each budget head, and the action that a target does when the budget head gets to the target. Step 3 also has an income check, with the money that stays in the month. Home shows its members: the share of each member and the money that each member gave. Home also shows the spends that come from the account of a member. Step 3 also shows which accounts hold the money of long-term budget heads. It also has the record of EMIs, the import of bank statements, and stickers. No version is released.
 
-tallybound keeps the money of a household in one location:
+Tallybound keeps the money of a household in one location:
 - **Accounts,** which you reconcile with the bank.
 - **Budgets,** with monthly, yearly and long-term budget heads.
 - **Shared expenses,** which members divide between them, and then pay what they owe.
 
-You run tallybound on a server that you control. The devices of its members encrypt each workspace. Thus the server keeps only data that it cannot read, and the person who runs the server also cannot read it. tallybound works offline. When you are online again, it syncs.
+You run Tallybound on a server that you control. The devices of its members encrypt each workspace. Thus the server keeps only data that it cannot read, and the person who runs the server also cannot read it. Tallybound works offline. When you are online again, it syncs.
 
 **The files that give more information:**
 - [`prompt_enhancement.md`](./prompt_enhancement.md): all the product decisions and the technical decisions.
@@ -65,8 +65,8 @@ You run tallybound on a server that you control. The devices of its members encr
 - [`design.md`](./design.md): how the app looks and feels. It also tells where the design system is: tokens, components, assets, the gallery and the mock-ups.
 - [`todo.md`](./todo.md): the work that we keep for a subsequent time, by our decision.
 - [`build.md`](./build.md): the decisions and the changes that we made during the build.
-- [`docs/manual/`](./docs/manual/README.md): the developer manual. It gives the procedures to build, test, keep, extend and examine tallybound.
-- [The user guide](https://akshaybhalotia.github.io/ironbank/): how to use each feature, for the persons who use the app. Each copy of tallybound also has the guide of its own version, at `/docs/`. The source is in [`user-docs/`](./user-docs/).
+- [`docs/manual/`](./docs/manual/README.md): the developer manual. It gives the procedures to build, test, keep, extend and examine Tallybound.
+- [The user guide](https://akshaybhalotia.github.io/ironbank/): how to use each feature, for the persons who use the app. Each copy of Tallybound also has the guide of its own version, at `/docs/`. The source is in [`user-docs/`](./user-docs/).
 
 ### Built With
 
@@ -79,12 +79,12 @@ You run tallybound on a server that you control. The devices of its members encr
 
 ## Getting Started
 
-> The status note in [About The Project](#about-the-project) tells which parts of the app are built. These instructions are for a test of the app and for development. To run tallybound on a server that you control, follow [DEPLOYING.md](./DEPLOYING.md).
+> The status note in [About The Project](#about-the-project) tells which parts of the app are built. These instructions are for a test of the app and for development. To run Tallybound on a server that you control, follow [DEPLOYING.md](./DEPLOYING.md).
 
 **On each device:**
 - **Passkeys** sign you in. To open your data on a new device, approve it from one of your other devices. Or, use your recovery code.
 - **The app lock** (Settings → App lock) puts a PIN, or your face or fingerprint, in front of the app. It does this when you open the app, and after a period of time away from it. The app lock does not encrypt the data that the app saves on the device. The lock of the device does that.
-- **Notifications** have a setting on each device, in Settings. On an iPhone, add tallybound to the Home Screen first. The browser gives notifications only there. Alerts do not show the name of a person. The bell (phone) or Notifications (laptop) lists the full information, when alerts are on and when they are off.
+- **Notifications** have a setting on each device, in Settings. On an iPhone, add Tallybound to the Home Screen first. The browser gives notifications only there. Alerts do not show the name of a person. The bell (phone) or Notifications (laptop) lists the full information, when alerts are on and when they are off.
 - **Updates:** when a new version is available, the app tells you. Reload moves all the open tabs to the new version.
 
 ### Dependencies
@@ -136,7 +136,7 @@ Put the settings in `.env`, in the same folder as `compose.yaml`. Each setting h
 | `TALLYBOUND_DATA_PATH` | the Docker volume `tallybound_data` | A folder on the host for the database and the keys of the server, for example `/srv/tallybound/data`. The folder must have user 65532 as its owner. To move the data that you have to this folder, refer to [DEPLOYING.md](./DEPLOYING.md#move-the-data-to-a-host-folder) |
 | `TALLYBOUND_VERSION` | `latest` | The tag of the image to run, for example `0.1.0` to stay on one release |
 | `TALLYBOUND_ALLOW_SIGNUPS` | `false` | If new persons can sign up after the first account. The `signups` command in the console overrides it |
-| `TALLYBOUND_LANDING_PAGE` | `true` | If the address shows a short page about tallybound to persons who are not signed in. With `false`, the address opens on sign-in |
+| `TALLYBOUND_LANDING_PAGE` | `true` | If the address shows a short page about Tallybound to persons who are not signed in. With `false`, the address opens on sign-in |
 | `TALLYBOUND_SQL_CONSOLE` | `false` | If earners (and custom roles that have it) get the SQL console in Analytics. The console runs on each device, on a copy of the data that the person can see. The server does not see a query. With `false`, the app does not include the console: the server does not send its files, and the server refuses SQL snippets. To the server, saved queries look like all other views, thus the server keeps them. Without the console, saved queries show no data |
 | `TALLYBOUND_BACKUP_DIR` | `./backups` | The folder on the host for the continuous backup copy. Set it to a folder on a different disk (refer to [Backups](#backups)). It is not used when `LITESTREAM_REPLICA_URL` is set |
 | `LITESTREAM_REPLICA_URL` | unset | A bucket that is compatible with S3, for example `s3://bucket/tallybound`. When it is set, the backup goes to the bucket, not to the folder. If an AWS region is set (for example `AWS_REGION`), Litestream uses it and does not find the region of the bucket. Thus, if the bucket is in a different region, add `?region=` and the region of the bucket to the URL |
@@ -225,18 +225,18 @@ The script builds only from the committed files, as the release does. It prints 
 
 ### Checking the app's updates
 
-tallybound encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:
+Tallybound encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:
 
 - **The service worker of each release contains the SHA-256 of each file that the app loads.** It refuses all files that do not agree with their hashes. Thus the service worker refuses a changed file, and the app does not run it. As a result, the hash of the worker identifies the full version.
 - **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its item in the list. GitHub Pages serves the list, with the user guide ([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)).
 - **When a new version is installed but not in use,** the version that you run finds its worker in the list:
-  - **A published release:** the app shows "tallybound 1.4.0 is ready, a published release.", and Reload.
-  - **Not a release:** the app shows a warning, "This update is not a published tallybound release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
+  - **A published release:** the app shows "Tallybound 1.4.0 is ready, a published release.", and Reload.
+  - **Not a release:** the app shows a warning, "This update is not a published Tallybound release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
   - **The list cannot be reached:** the app shows Reload as usual, and tells you that it could not do the check.
 - **Settings › About** shows how the app did a check of this version. It also has the "Check updates" switch, which turns the check on or off on that device. It also shows the last update that was not a release.
 
 **Its limits:**
-- **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all tallybound tabs on a device are closed, the new version starts at the next open, with or without a check.
+- **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all Tallybound tabs on a device are closed, the new version starts at the next open, with or without a check.
 - **The operator of your server cannot stop the check for you.** The operator can stop access to the list, and then devices tell you that they could not do the check.
 - **Each device sends a request to the host of the list,** GitHub, one time for each new version. As a result, the host sees the IP address of the device and the time.
 - **Your build, or a fork, is not in the official list at any time.** Build with `--build-arg TALLYBOUND_RELEASE_LIST=<your list's address>`. To remove the check, use `=off`. The server includes that address in the CSP of the page.

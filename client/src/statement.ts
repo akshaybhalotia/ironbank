@@ -1,4 +1,4 @@
-// The functions that read the statement of a bank or the template of tallybound
+// The functions that read the statement of a bank or the template of Tallybound
 // (version 12). These functions have no side effects. The device reads the file
 // and never keeps it (16a). An amount is a whole number of the smallest unit of
 // the account, with a sign. Money in is above zero, and money out is below
@@ -150,7 +150,7 @@ export function findTable(cells: string[][]): Table | null {
 }
 
 /**
- * Tell if a header is the header of the template of tallybound, as it was
+ * Tell if a header is the header of the template of Tallybound, as it was
  * downloaded.
  *
  * @param header - The headings.
@@ -731,7 +731,7 @@ export function findPairs(
 const q = (x: string) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x);
 
 /**
- * Make the template of tallybound (7a).
+ * Make the template of Tallybound (7a).
  *
  * It has a sample row of each kind. It has an account column when the person
  * selects several accounts.

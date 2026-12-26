@@ -842,7 +842,7 @@ test(
         path === 'salt' ? {...body, ...weaker} : body;
       await assert.rejects(
         d.engine.signIn({username, password: PASSWORD, deviceName: 'Phone'}),
-        /password settings that tallybound does not allow/
+        /password settings that Tallybound does not allow/
       );
       assert.ok(!d.posts.some(p => p.path === 'signin'), 'no auth_key sent');
     }

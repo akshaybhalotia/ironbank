@@ -98,7 +98,7 @@ def serve():
         if value > cores:
             log.warning(
                 "%s=%s is more than the %s CPU cores of this computer. A higher "
-                "value does not make tallybound faster. See the README.",
+                "value does not make Tallybound faster. See the README.",
                 name,
                 value,
                 cores,
@@ -126,7 +126,7 @@ def serve():
 
 
 def app():
-    """Run the web server (uvicorn) with the settings of tallybound."""
+    """Run the web server (uvicorn) with the settings of Tallybound."""
     _setup()
     import uvicorn
     from django.conf import settings

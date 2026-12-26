@@ -153,10 +153,10 @@ def main() -> None:
     start = f"{base}{latest or 'next'}/"
     (a.out / "index.html").write_text(
         '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n'
-        "<title>tallybound user guide</title>\n"
+        "<title>Tallybound user guide</title>\n"
         f'<meta http-equiv="refresh" content="0; url={start}">\n'
         f'<link rel="canonical" href="{site}{start}"></head>\n'
-        f'<body><p><a href="{start}">The tallybound user guide</a></p></body></html>\n'
+        f'<body><p><a href="{start}">The Tallybound user guide</a></p></body></html>\n'
     )
     shutil.copy(a.out / "next" / "404.html", a.out / "404.html")
     (a.out / ".nojekyll").write_text("")

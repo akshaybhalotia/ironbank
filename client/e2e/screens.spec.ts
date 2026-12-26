@@ -240,7 +240,7 @@ test('an invite: the invitee signs up from the link, asks to join, and is let in
   await expect(invitee.locator('button.note')).toHaveCount(1);
 });
 
-test("debts between members: Paid for someone, the debt on Home's Books, settled outside tallybound, then All square", async ({
+test("debts between members: Paid for someone, the debt on Home's Books, settled outside Tallybound, then All square", async ({
   profile,
   browserName,
 }) => {
@@ -298,11 +298,11 @@ test("debts between members: Paid for someone, the debt on Home's Books, settled
     earner.locator('.log-row', {hasText: 'Concert tickets'})
   ).toBeVisible();
 
-  // Settle "outside tallybound", because Home does not have two accounts that
+  // Settle "outside Tallybound", because Home does not have two accounts that
   // fit. Then the members are square, the debt has a stamp, and the "All
   // square" sticker shows.
   await earner.getByRole('button', {name: 'Settle the debt'}).click();
-  await expect(dialog.getByText('settled outside tallybound')).toBeVisible();
+  await expect(dialog.getByText('settled outside Tallybound')).toBeVisible();
   await dialog.getByRole('button', {name: 'Settle'}).click();
   await expect(dialog).toBeHidden();
   await expect(earner.locator('.owe.square')).toBeVisible();
@@ -1788,7 +1788,7 @@ test('reconciling: tick to balanced and save it; a difference nobody finds becom
     .getByRole('button', {name: 'Cannot find it? Record a correction'})
     .click();
   await expect(dialog).toContainText(
-    'Joint savings has ₹40.00 more than tallybound counts'
+    'Joint savings has ₹40.00 more than Tallybound counts'
   );
   await dialog.getByRole('button', {name: 'Record correction'}).click();
   // The app records the correction and saves the balance together.
@@ -1935,7 +1935,7 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(
     dialog.locator('.help', {hasText: 'calculate the EMIs again'})
   ).toHaveText(
-    'tallybound will calculate the EMIs again from this amount. They end on the same day as before.'
+    'Tallybound will calculate the EMIs again from this amount. They end on the same day as before.'
   );
   await dialog.getByRole('button', {name: 'Save changes'}).click();
   await expect(dialog).toBeHidden();
@@ -1986,7 +1986,7 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(
     dialog.locator('.help', {hasText: 'calculate the EMIs again'})
   ).toHaveText(
-    /tallybound will calculate the EMIs again from what was left on \d+ \w+ \d{4}, now ₹27,000\.00\. They end on the same day as before\./
+    /Tallybound will calculate the EMIs again from what was left on \d+ \w+ \d{4}, now ₹27,000\.00\. They end on the same day as before\./
   );
   await dialog.getByRole('button', {name: 'Save changes'}).click();
   await expect(dialog).toBeHidden();
@@ -2911,7 +2911,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   await expect(page.getByLabel('Every').first()).toHaveValue('month');
   await expect(
     page.getByText(
-      'Not available now: a later version adds this. tallybound keeps what you set here.'
+      'Not available now: a later version adds this. Tallybound keeps what you set here.'
     )
   ).toBeVisible();
 

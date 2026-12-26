@@ -1,6 +1,6 @@
 # Operate a server
 
-This page is for the person who runs a tallybound server. It tells how to keep the server in operation, how to make sure that the backup works, and how to restore it. It also tells what to do for the usual problems, and how to help a person who cannot open their data. [DEPLOYING.md](../../DEPLOYING.md) gives the first start, the update and the move to a new machine. The [README](../../README.md#settings) gives each setting. This page does not repeat them.
+This page is for the person who runs a Tallybound server. It tells how to keep the server in operation, how to make sure that the backup works, and how to restore it. It also tells what to do for the usual problems, and how to help a person who cannot open their data. [DEPLOYING.md](../../DEPLOYING.md) gives the first start, the update and the move to a new machine. The [README](../../README.md#settings) gives each setting. This page does not repeat them.
 
 - [Run a server](#run-a-server)
 - [Backups](#backups)
@@ -38,7 +38,7 @@ The `worker` service also runs the scheduler. Thus, run only one `worker` contai
 
 ### Start a server
 
-**Goal:** start tallybound on a server that you control.
+**Goal:** start Tallybound on a server that you control.
 
 **Before you start:** the items in [DEPLOYING.md, "What you need"](../../DEPLOYING.md#what-you-need). These are a Linux machine with Docker, a name with HTTPS, and a second disk or a bucket.
 

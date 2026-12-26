@@ -1,6 +1,6 @@
-# The developer manual of tallybound
+# The developer manual of Tallybound
 
-This manual is for the persons who build, test, keep, extend and examine tallybound. Each page gives the procedures for one task or for a group of tasks. You can do each procedure with the repository, Docker and a browser. Other help is not necessary.
+This manual is for the persons who build, test, keep, extend and examine Tallybound. Each page gives the procedures for one task or for a group of tasks. You can do each procedure with the repository, Docker and a browser. Other help is not necessary.
 
 The manual does not repeat the other docs. When a different doc gives the details, the manual gives a link to its section. The other docs are:
 - [README.md](../../README.md): the project, the settings, the backups and the checks of a release.
@@ -59,7 +59,7 @@ This list gives each task that a developer or a maintainer must know how to do, 
 
 | Task | Page |
 | --- | --- |
-| Prepare a new computer for tallybound | [Prepare a computer](setup.md#the-first-set-up) |
+| Prepare a new computer for Tallybound | [Prepare a computer](setup.md#the-first-set-up) |
 | Remove the worktrees, the packages and the Docker images after work | [Prepare a computer](setup.md#clean-up) |
 | Make a change and test it in a short loop | [The daily loop](daily-loop.md) |
 | Find the tests and checks for a change | [The daily loop](daily-loop.md#the-checks-for-each-change) |

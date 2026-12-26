@@ -1,6 +1,6 @@
 # Build record
 
-This file gives the decisions and the changes that we made when we built tallybound, step by step. These decisions start from the plan in these files:
+This file gives the decisions and the changes that we made when we built Tallybound, step by step. These decisions start from the plan in these files:
 - [`prompt_enhancement.md`](./prompt_enhancement.md): the product decisions and the technical decisions
 - [`protocol.md`](./protocol.md): the encryption and the sync
 - [`design.md`](./design.md): the look and the feel.
@@ -45,7 +45,7 @@ If this file and those files are different, the entry in this file, which comes 
 - **Byte layouts and rejection codes:** we made the decisions about them and wrote them into protocol.md. `spec/vectors/wire-v1.json` and `spec/vectors/rules-v1.json` pin them, and the 1c client must also pass these files.
 - **The device picks the user ID at sign-up:** the device signs the `create` entry of the personal workspace before there is an account.
 - **Refusals:** the server refuses entries that do not obey validity rules 1 to 3. Thus these entries are never in the log. When the server refuses a change, the next change of the device uses its `device_seq` again.
-- **HSTS covers the app's own hostname only:** tallybound usually runs on a subdomain of the domain of a person. Thus HSTS does not force HTTPS on the other subdomains of that person, and it does not preload them.
+- **HSTS covers the app's own hostname only:** Tallybound usually runs on a subdomain of the domain of a person. Thus HSTS does not force HTTPS on the other subdomains of that person, and it does not preload them.
 
 ### As built
 
@@ -356,13 +356,13 @@ These are the screens of step 1, which we built from the approved mock-ups: the 
 - **The service worker:**
   - **It keeps 17 of the 21 files of the app from the start.** The four files that it does not keep at the start are the password word lists. It keeps them after their first use.
   - **Each path of the app opens the kept page,** so the app opens offline. The service worker never touches `/api/`.
-  - **Its version is a hash of all the files.** A new version waits until "A new version of tallybound is ready. Reload". This moves all the tabs to the new version at the same time.
+  - **Its version is a hash of all the files.** A new version waits until "A new version of Tallybound is ready. Reload". This moves all the tabs to the new version at the same time.
   - **Push notifications show built-in text** for the types that it knows (`join-waiting`) and nothing else.
 - **Notifications:** a switch in Settings, under This device.
   - **When the user turns it on,** the app asks the browser. Then it gives the subscription of the device to the server.
   - **The device gives it to the server again each time that the app starts,** because after a new sign-in the server knows it as a new device.
   - **A sign-out first removes it** from the server.
-  - **On an iPhone,** the browser offers it only when tallybound is on the Home Screen.
+  - **On an iPhone,** the browser offers it only when Tallybound is on the Home Screen.
 - **Caching:** the server sends built files with a content hash in their name as files that never change.
 - **Engine additions for the screens:**
   - A sign-out first sends the changes that wait. It gives back the changes that it could not send, and does not erase them.
@@ -400,7 +400,7 @@ These are the screens of step 1, which we built from the approved mock-ups: the 
 
     These tests ran in Chromium locally. CI runs them in all three browsers, except the passkey, offline and notifications tests, which must have Chromium.
   - **Found by them, and fixed:**
-    - A sign-out could show "You were signed out after a long time away". The cause was a request from the screen that came after the server ended the session and before the device erased its copy. The app identified it incorrectly as an expired session. (Changed 2026-12-25: the message is now "tallybound signed you out after a long time away.", `client/src/ui/screens/auth.ts:502`. Changed again 2026-12-25 to STE: the second sentence is now "The data on this device stays.")
+    - A sign-out could show "You were signed out after a long time away". The cause was a request from the screen that came after the server ended the session and before the device erased its copy. The app identified it incorrectly as an expired session. (Changed 2026-12-25: the message is now "Tallybound signed you out after a long time away.", `client/src/ui/screens/auth.ts:502`. Changed again 2026-12-25 to STE: the second sentence is now "The data on this device stays.")
     - Members did not show a person who was let in until the user opened the screen again. Now, screens that load their data load it again after each refresh.
     - The device list continued to show "Signing out didn't finish" after the server refused the request, but there was nothing to finish (found in a review, and an engine test covers it).
     - In the WebKit of the test browser (the build of Playwright), Settings and the sign-out never became stable. The cause: a request to the browser for the push subscription without notification permission reloaded the page. Now the app asks for it only after the user gives permission.
@@ -426,7 +426,7 @@ This is a list on each device of the events where you must do something, or that
 | Read and unread | For each device, with "Mark all as read" |
 | Kept | Only on each device, from its first sync, for 90 days |
 | Push alerts | Only for these rows, and only the rows that the server can see. Control entries are readable (protocol.md), so the alerts are for: a person who joins, a person who is let in, a canceled invite, a device that waits, is signed out or is reported lost, a role change and a removal. Like "someone is waiting to join", each alert has built-in text with no names, because names and households are encrypted. The device finds a change that did not count and a stored change that does not check out when it reads the data, so these stay in the app. Also, the second must not come from the server that it is about. Never for activity in the Log |
-| Alert texts | As protocol.md (Push notifications) lists them, approved. A type that the app does not know shows "Something changed in tallybound. Open it to see what.": an app that did not reload can get the types of a server with a newer version, and browsers make it necessary to show something |
+| Alert texts | As protocol.md (Push notifications) lists them, approved. A type that the app does not know shows "Something changed in Tallybound. Open it to see what.": an app that did not reload can get the types of a server with a newer version, and browsers make it necessary to show something |
 | A device waiting for approval | The account details that the app gets for other purposes (`me`) list the devices of this account that wait for approval, with their names |
 
 - **Decided for the Log, for the steps that build it:**
@@ -465,7 +465,7 @@ This is a list on each device of the events where you must do something, or that
   - **Visually examined,** at laptop and phone widths, in light and dark: the count in the sidebar, the dot on the bell, the list, and the list after the user read it.
 - **Not yet verified:**
   - An alert that comes on a real phone, and a tap on it
-  - **on a real iPhone with notifications on:** close tallybound and open it again, then open Settings. The WebKit of the test browser cannot get the permission. If the request reloads the page there too, the guard stops it after one reload, and Settings shows notifications as off for that visit.
+  - **on a real iPhone with notifications on:** close Tallybound and open it again, then open Settings. The WebKit of the test browser cannot get the permission. If the request reloads the page there too, the guard stops it after one reload, and Settings shows notifications as off for that visit.
 
 ## The security review
 
@@ -641,7 +641,7 @@ Step 2 is about accounts and the money that moves between them. It has five pull
 | Undoing a reconcile | Not in PR 3. It is not possible to undo a reconcile, and the next reconcile continues from it (asked 2026-12-14) |
 | Corrections and alerts | If a different person deletes your correction, the app sends no alert. The deletion is part of reconciling, and reconciling sends no alerts. The dot in the Log shows it (asked 2026-12-14) |
 | Changing a correction | Only deletion is possible. A correction is the difference on that day. Thus, to change it, the user must reconcile again (asked 2026-12-14) |
-| Someone else changes or deletes your entry | This also gives a notification, with a phone alert. The server sees who made an entry and who changed it, but it does not see the change. Thus, the alert tells only that one of your entries changed: "Someone changed one of your entries. Open tallybound to see which.", or "deleted". "Your entry" is an entry that you added. Accounts and reconciling do not send these |
+| Someone else changes or deletes your entry | This also gives a notification, with a phone alert. The server sees who made an entry and who changed it, but it does not see the change. Thus, the alert tells only that one of your entries changed: "Someone changed one of your entries. Open Tallybound to see which.", or "deleted". "Your entry" is an entry that you added. Accounts and reconciling do not send these |
 | A budget going over (step 3) | Only in the Log |
 | How it is stored | Content rules version 2. Each account is a separate record. An account with entries can be closed, but it cannot be deleted. An account with no entries can be deleted, from the first PR. Each entry is one change, and the type of the change is the kind of the entry. Thus, the server continues to apply the rules about who may write which change. The device calculates the two sides of an entry, and does not keep them separately. A change to the kind of an entry replaces the entry, and the new entry points to the entry that it replaces |
 | Pull requests | 1. The rules-version fix, content rules 2, accounts and the main currency. 2. Transfers, income and corrections, the Log with its filters and search, and the alert. 3. Reconciling. 4. Loans. 5. A member's account a household can use |
@@ -786,7 +786,7 @@ Step 2 is about accounts and the money that moves between them. It has five pull
 - **Content rules version 4** (`client/src/content.ts`): `correction` (fixed fields, deleted and not changed) and `reconcile` (fixed and not deleted at any time, and its ticked entries must be live and on its account). `MAX_RULES_VERSION` is 4. Earners had all scopes before this change.
 - **How reconciling works:**
   - The app saves a reconcile only when it balances, with the day of the statement, the balance of the bank and the ticked entries.
-  - The next reconcile starts from the starting balance plus all the entries that are ticked until now, as tallybound holds them now. Thus, a change to an earlier entry shows as a difference.
+  - The next reconcile starts from the starting balance plus all the entries that are ticked until now, as Tallybound holds them now. Thus, a change to an earlier entry shows as a difference.
   - If an entry is not ticked (because it is not on that statement at that time), it shows again the next time.
   - "Changed since it balanced" means that the numbers of the last reconcile do not give the correct total now. It also means that an entry with a date before the day of the statement was added after the reconcile. The app calculates this when it reads the data.
   - The next reconcile names these changes:
@@ -996,8 +996,8 @@ Each fix has one commit, and the commit message gives the cause. `protocol.md` a
 
 - A change of the PIN: "Changing the PIN needs your password."
 - To leave a workspace: "Leaving {name} needs your password."
-- Password settings above the maximum: "the server asked for password settings tallybound doesn't allow; it may have been tampered with"
-- (Changed 2026-12-25, when the app's words changed to STE: a change of the PIN and a leave now show "Type your password to do this." (`client/src/ui/app.ts:440`). The error for the password settings is now "the server asked for password settings that tallybound does not allow. Possibly, a person tampered with the server" (`client/src/engine.ts:2334`).)
+- Password settings above the maximum: "the server asked for password settings Tallybound doesn't allow; it may have been tampered with"
+- (Changed 2026-12-25, when the app's words changed to STE: a change of the PIN and a leave now show "Type your password to do this." (`client/src/ui/app.ts:440`). The error for the password settings is now "the server asked for password settings that Tallybound does not allow. Possibly, a person tampered with the server" (`client/src/engine.ts:2334`).)
 
 ### Efficiency (the second review's second pull request)
 
@@ -1157,7 +1157,7 @@ Step 3 has heads in groups, spends and refunds, months, income, Home's shares, l
 | Pull requests | 1. Groups and heads, spends, refunds, moves between heads, and Books' sum. 2. Months, head types, deficits, and the Budget with each head's ledger. 3. Income: expected income, the check and leftovers. 4. Home and its members: the ratio, your Home head, Home's spends paid from a member's account, and "Moved to Home". 5. Where long-term money is, and its check. 6. The record of EMIs. 7. Import, with snapshots first if a timed import is too slow. 8. Stickers |
 | Budget head | The name that persons see in all places where the word is alone: titles, buttons, the Add list, Books, the Log, notifications, errors and empty screens. The short word "head" stays where a budget head is named next to it, as in the spend form's "More heads". These notes and the code use "head". Agreed 2026-12-17. |
 | Heads | Heads are in groups. Each spend goes to one head, with amounts only, and each head has one currency. There are four types: monthly, yearly (spread monthly), every few years (spread monthly), and a target by a date. The monthly amount of a target is calculated again each month from the money that is left to save. The form has all the fields from PR 1 (type, amount, target and date, currency, Home's shares), and each field is kept until it is used. A head that is added during a month gets the full amount of that month. A target's date is selected as a month, and the date is the last day of that month. A target's monthly amount is the money left to save over the months left (this month included), rounded up to the minor unit. For a yearly head, the monthly amount is a twelfth. For an every-few-years head, it is a twelfth of the share for one year. These are rounded to the nearest minor unit (asked 2026-12-17). A target uses the workspace's months: "by November" ends with the month that has the name November. Its month is the month in which it is added, or a subsequent month. A target also tells what counts toward it: "What it holds" or "What was added". With "What it holds", money spent from the target is saved again over the months left. With "What's been put in", the count is each month's money, plus moves in, less moves out, so spends and refunds do not change it. In that case, its row and its page show the money that was put in: "₹60,000.00 of ₹1,20,000.00 put in" (asked 2026-12-18) |
-| Changing heads before step 5 | Only additions. A head can be changed or deleted while no spend, refund or move names it. This is also true again if they are all deleted. After that, changes wait for the models of step 5. A group's name and color, and a head's group, can change at any time, because they are labels. A group can be deleted while it is empty. The page of a used head has "Change group" for earners, next to "Other changes come with a later version of tallybound." (asked 2026-12-17). (Changed 2026-12-22: the app does not show that line now. The page has Rename, Change group and "Change its amount in a draft": `client/src/ui/screens/budget.ts:885`.) A target's answers (see below) are the only other change that a used head accepts (asked 2026-12-18) |
+| Changing heads before step 5 | Only additions. A head can be changed or deleted while no spend, refund or move names it. This is also true again if they are all deleted. After that, changes wait for the models of step 5. A group's name and color, and a head's group, can change at any time, because they are labels. A group can be deleted while it is empty. The page of a used head has "Change group" for earners, next to "Other changes come with a later version of Tallybound." (asked 2026-12-17). (Changed 2026-12-22: the app does not show that line now. The page has Rename, Change group and "Change its amount in a draft": `client/src/ui/screens/budget.ts:885`.) A target's answers (see below) are the only other change that a used head accepts (asked 2026-12-18) |
 | Months | Each workspace's month starts on a fixed day, which the workspace selects one time. From PR 1, the app asks for this day with the first head, with a confirm step. The day can be from the 1st to the 31st, and a month without that day starts on its last day (asked 2026-12-17). The rules refuse a head until its workspace's day is set. With two or more members, the rules also refuse it until Home's ratio is set, if the head does not have its own shares (asked 2026-12-17). This decision stayed when the question came again on the same day. Thus a household with one member may have no ratio, and PR 4 counts that member as 100% until an earner sets the new ratio. A rule, and a way to start a month by hand, come in step 5. A month that ended stays open: an entry with a date in it changes its ledger and its carry-over. A month that starts on the 1st to the 15th gets the name of the month in which it starts. A month that starts on the 16th or after gets the name of the month in which it ends. A head's first month is the month that contains the day on which the head was added, by the date on the device that added it. This month is kept with the head, so all devices agree. An entry with an earlier date counts in that first month and keeps its own date. An entry with a date after today counts immediately, in its own month. Each device calculates the current month from its own date (asked 2026-12-18) |
 | A head's money | Each device calculates it, and no device writes it. A month's new money repays the head's deficit first, and the money that is left stays in the head. Each month, a head gets its money for the month, also when the head is new or not used. The Budget's title gives the name of the month ("December budget" on a laptop, "December" on a phone, and "Budget" until the first head). The title is above the money left in its monthly heads in that month, for each currency. Yearly, every-few-years and target heads show the money that they saved of their amount in place of this, and they are not in that line (asked 2026-12-18) |
 | Moving money | Earners move money by hand, at any time, between heads or between a head and "Not yet given to a budget head". A move between two heads must be in one currency. A move to or from "Not yet given to a budget head" is in the head's currency. A move cannot be changed. It can only be deleted and made again (asked 2026-12-17). Each move is in the Log. Move between budget heads is the third item in the Add list, for earners, and it is also on a head's page |
@@ -1170,7 +1170,7 @@ Step 3 has heads in groups, spends and refunds, months, income, Home's shares, l
 | Your Home head | There is one for each household and currency, in your own books. It shows the money that you keep for Home. It is made for you when Home gets its first head. It has the name of the household, it is in a "Households" group, and it cannot be deleted while you are a member. Each month, your share of all Home's heads goes into it. Money that you move to Home, and Home's spends paid from your account, come out of it. Your own device writes these (protocol D2 and D3) |
 | Home's income check | Each member is expected to give Home their share of the money that Home's heads get each month. The ratio gives this share. These count as given: money moved in from an account that they let Home use, Home's spends paid from such an account, and income in Home marked as theirs. For money from an account that Home cannot use: let Home use that account, also if it is cash, and record a transfer. If not, the money is recorded in the two books by hand |
 | Home's spends from a member's account | Each person in Home who records spends may pay from an account that a member lets Home use. The spend counts as the money of that member, given to Home. The owner's device copies it into their books, out of their Home head, and the copy cannot be changed there |
-| Long-term money | Each long-term head tells which accounts hold its money, and how much. The check shows where that is different from the money saved. When a month starts, Budget shows earners a list of each long-term head's new money, with "Record transfer" and "Not now". "Record transfer" opens with these values: the amount, the account that holds the head's money as the destination, and the account from the last time as the source. If more than one account holds a head's money, the app asks which one. When an earner records the transfer, it adds to the money that the account holds for the head. "Not now" hides the list until Budget opens again. The list stays until the month ends, and then the money counts as not moved at that time. Long-term heads are yearly, every-few-years and target heads. The money that an account holds for one is calculated from entries: the transfers for the head, the spends and refunds on it from an account that holds it, and the money that the account had before tallybound. Earners add this last amount for each account, and they can only delete it and add it again. If a spend is more than the money that an account holds, the head owes the difference, and the money of subsequent months goes back into it. The list shows the money that got to a head this month, less the money moved for it after that, and never more than its gap. Accounts that hold a head's money are in the head's currency. They are not cards or loans, and in Home, they are Home's own accounts. The check is on the head's page ("Held in"), on its row, and on a line in Books for all persons. An account cannot close while it holds a head's money, or while it is owed a head's money (asked 2026-12-18) |
+| Long-term money | Each long-term head tells which accounts hold its money, and how much. The check shows where that is different from the money saved. When a month starts, Budget shows earners a list of each long-term head's new money, with "Record transfer" and "Not now". "Record transfer" opens with these values: the amount, the account that holds the head's money as the destination, and the account from the last time as the source. If more than one account holds a head's money, the app asks which one. When an earner records the transfer, it adds to the money that the account holds for the head. "Not now" hides the list until Budget opens again. The list stays until the month ends, and then the money counts as not moved at that time. Long-term heads are yearly, every-few-years and target heads. The money that an account holds for one is calculated from entries: the transfers for the head, the spends and refunds on it from an account that holds it, and the money that the account had before Tallybound. Earners add this last amount for each account, and they can only delete it and add it again. If a spend is more than the money that an account holds, the head owes the difference, and the money of subsequent months goes back into it. The list shows the money that got to a head this month, less the money moved for it after that, and never more than its gap. Accounts that hold a head's money are in the head's currency. They are not cards or loans, and in Home, they are Home's own accounts. The check is on the head's page ("Held in"), on its row, and on a line in Books for all persons. An account cannot close while it holds a head's money, or while it is owed a head's money (asked 2026-12-18) |
 | EMIs | A person records an EMI from a loan's page: one entry, with one amount on one budget head, as the bank shows it (asked 2026-12-19). Its principal and interest are calculated from the amount that is actually left. The app keeps them with the EMI and shows them in small text. "Change split" accepts the lender's split. The EMI gives the name of the EMI that it pays, and the form starts with the oldest EMI that is not recorded. On a loan given, there is no head, and the interest is income. "This was an EMI" changes an earlier transfer into an EMI, and the EMI is saved first. From the day after an EMI is due, the loan's page shows it as not recorded, with one notice for each EMI. The app does not count an EMI as paid without a record. For a loan with no schedule, a person types the split when they record EMIs. In Books' sum, an EMI on a loan taken counts as money that is gone, as its head counts it (asked 2026-12-19) |
 | Import | Import goes into one or more accounts. It uses the template (with an account column for more than one account) or the CSV of any bank, with its columns matched one time for each account. The app marks possible duplicates (the same account and amount within 3 days), but it does not remove them. The two halves of a transfer are joined after a yes for each pair. "Undo this import" removes the entries that nobody changed after the import. Imported spends may have no head. They come out of "Not yet given to a budget head" until each one gets a head, and Budget shows them in a list. Only imports may have no head |
 | A head going over | The Log gets a row that no person made, and the Budget shows "Over". There is no notification. The row comes when a change puts a month below zero, and that month was not below zero before. That month can be the change's own month, or a subsequent month that its carry-over gets to, and the row has the amount of the first such month. For an entry with a date after today, the check counts as if its month's money is in, so its row does not come and go (asked 2026-12-18). While the head is over, the row shows "Monthly. January's money repays this first" |
@@ -1281,7 +1281,7 @@ Step 3 has heads in groups, spends and refunds, months, income, Home's shares, l
 - **The alert** (protocol, Push notifications):
   - A different person can add, change or delete a spend, refund or transfer with your account. In this condition, the device of that person seals the alert to your notification key. That device also signs the alert with the identity key of that person.
   - When the alert gets to the server, the server puts it in the queue.
-  - The background worker holds no keys. Thus it tells an open tab to open the alert and examine it. When no tab is open, it shows "Someone in one of your households paid from one of your accounts. Open tallybound to see which."
+  - The background worker holds no keys. Thus it tells an open tab to open the alert and examine it. When no tab is open, it shows "Someone in one of your households paid from one of your accounts. Open Tallybound to see which."
   - Notifications lists the alert from your own copy of the log.
 - **The day you left:** the server records the day when a membership ended, and if it was a removal. The server gives this information only to the member that left, together with the account of that member. A migration adds the two fields.
 - **Screens,** which follow "Agreed in step 3, part 4" and its continuation:
@@ -1326,7 +1326,7 @@ Step 3 has heads in groups, spends and refunds, months, income, Home's shares, l
 
 - **Content rules version 10** (`client/src/content.ts`, protocol.md): version 10 has these rules:
   - A transfer can give the name of the long-term head that it is for.
-  - `held`: the money that an account had for a head before tallybound. Earners write it. It is fixed, and there is one for each head and account. Earners can delete it and add it again.
+  - `held`: the money that an account had for a head before Tallybound. Earners write it. It is fixed, and there is one for each head and account. Earners can delete it and add it again.
   - Spends and refunds on a long-term head change the money that the account holds for that head.
   - An account cannot close while it holds money of a head, or while a head owes it money (`holds_money`).
   - A head cannot go, or become monthly, while entries name some money for that head.
@@ -1670,14 +1670,14 @@ Its checklist asked the questions on 2026-12-20, and each recommendation was acc
 - **Screens,** as in "Agreed in step 4, part 2":
   - Paid for someone in Home's Add (amount and currency, Paid by, For, Evenly or By amounts, and the split before you save).
   - Between members on Home's Books: the line of each pair with Settle up, and its debts and settlings under it, the Settled stamp and the All square sticker.
-  - Settle up, by transfer (one side is always one of Home's own accounts, in the currency of the debt) or outside tallybound. It shows a part-payment as a part-payment.
+  - Settle up, by transfer (one side is always one of Home's own accounts, in the currency of the debt) or outside Tallybound. It shows a part-payment as a part-payment.
   - The sheet of a debt (change, delete, History) and the sheet of a settling (delete, History).
   - The rows of the Log, and its Debts filter.
   - The notification.
 - **Found while building:**
   - **All square** shows as the "are square" line of each pair and the Settled stamps on its debts. It does not show as cards for each month, as in the drawing.
   - **The second line of the notification** is "In Home.", as for other alerts. It is not the note and day of the debt.
-  - **The accounts in Settle up** are only those in the currency of the debt, because a settling moves exactly the amount that its transfer moved. If there are fewer than two such accounts, Settle up offers only outside tallybound.
+  - **The accounts in Settle up** are only those in the currency of the debt, because a settling moves exactly the amount that its transfer moved. If there are fewer than two such accounts, Settle up offers only outside Tallybound.
   - **When you delete a settling,** its transfer stays, because the money did move. If the money did not move, the sheet of the settling tells you to delete the transfer also.
 
 **Verified (locally, in capped containers):** we ran the typecheck of the app and lint. We ran 194 unit tests, which include the new rules, the netting and the words of the alerts. We ran the 104 tests of the server, and we ran the two sides against the rule vectors (17 scenarios, 195 entries). The engine and browser tests must have the server, so they run in CI.
@@ -1715,7 +1715,7 @@ Its checklist asked the questions on 2026-12-21. Answers 1a, 3a, 4a, 5a, 6a and 
 - **Screens,** as in "Agreed in step 4, part 4": Settings gets Reminders, with the time and a switch for each of Waiting for you, The day before and EMIs due. This PR also adds the words of the notification.
 - **Found while building:**
   - **A reminder goes into Notifications** when its time comes and the app syncs, and also when you open the push. Thus, it is there also when notifications are off on that device.
-  - **The service worker**, when no tallybound tab is open, still shows the general line, as for each sealed alert. The reason is that only an open tab holds the keys to write the words.
+  - **The service worker**, when no Tallybound tab is open, still shows the general line, as for each sealed alert. The reason is that only an open tab holds the keys to write the words.
 
 **Verified (locally, in capped containers):** we ran the typecheck of the app and lint. We ran 199 unit tests, which include the new settings fields. We ran the 111 tests of the server, which include the count of reminders to yourself. The engine and browser tests must have the server, so they run in CI.
 
@@ -1956,12 +1956,12 @@ Its checklist asked the questions on 2026-12-23. The answers were 1a, 2a, 3b, 4b
 
 ### PR 4: the SQL console (as built)
 
-Its checklist asked the questions on 2026-12-23. The answers were 1a, 2a, 5a, 6b (only on a laptop, and a phone shows the results of saved queries), 8a and 9b. For 3, 4 and 7, the answer was "see how Metabase does it". Thus, the follow-up answers were 10a, 11a, and 12 b and c with saved snippets: the full console has the layout of Metabase, built in tallybound (Metabase is a server, and it cannot run on a copy that never leaves the device). Two dependencies were approved for it: CodeMirror 6 and sql-formatter. The console is optional in two ways. An install setting keeps it out, and where it is on, its editor loads only when the console opens.
+Its checklist asked the questions on 2026-12-23. The answers were 1a, 2a, 5a, 6b (only on a laptop, and a phone shows the results of saved queries), 8a and 9b. For 3, 4 and 7, the answer was "see how Metabase does it". Thus, the follow-up answers were 10a, 11a, and 12 b and c with saved snippets: the full console has the layout of Metabase, built in Tallybound (Metabase is a server, and it cannot run on a copy that never leaves the device). Two dependencies were approved for it: CodeMirror 6 and sql-formatter. The console is optional in two ways. An install setting keeps it out, and where it is on, its editor loads only when the console opens.
 
 - **Content rules version 26** (`client/src/content.ts`, protocol.md, and the server accepts it): a saved query is a `view` whose page is `/analytics/sql`. Its SQL is in `query` (up to 8,000 characters, and other views keep 2,000), with `vars`, its variables (5a, 12b). To save or change one, a member must have `console:create` (2a). `snippet` is a saved part of SQL, for each member who has the console. Earners have the scope `console:create` (through their `*`), and a custom role has it when it is ticked. The server examines it for snippets. The rule vectors have a custom role with the console that saves a snippet, and a spender and an income-only role that are refused one (211 entries).
 - **The tables** (1a, 9b): the console uses the tables of the database export. Amounts are now in whole minor units, with `minor` next to the own currency of each table, and `main_currency` next to `main_amount`. There are two more tables: `currencies` (the minor of each currency) and `changes` (when, who, which type of record, the action, its ID). The database export changes with them. CSV still shows decimals (`asDecimals()` in `client/src/exports.ts`), and entries get `main_currency`.
 - **Text** (`client/src/sql.ts`, pure): the module accepts one statement at a time (10a). It binds `{{variables}}` as values, and never pastes them into the SQL. It keeps `[[optional parts]]` only when their variables have values. It puts in `{{snippet: name}}`, with snippets in snippets up to five levels deep. It does not change strings, quoted names and comments.
-- **The copy** (`client/src/sqlcopy.ts`, `client/src/sqlrun.ts`): `consoleCopy()` of the engine builds the tables into a database file in memory (14a). The page gives the file to the console's own worker. The worker opens it read-only (the file itself, and `query_only`), lets no other file attach, and runs only the statements that SQLite identifies as reads. The first 2,000 rows show, with the count. Export CSV runs the query again for all rows. Stop ends the worker, and a new worker opens the same bytes (10a). The copy goes when you leave the console or lock tallybound (8a, `app.letGo()`). The text that you typed stays until you lock tallybound.
+- **The copy** (`client/src/sqlcopy.ts`, `client/src/sqlrun.ts`): `consoleCopy()` of the engine builds the tables into a database file in memory (14a). The page gives the file to the console's own worker. The worker opens it read-only (the file itself, and `query_only`), lets no other file attach, and runs only the statements that SQLite identifies as reads. The first 2,000 rows show, with the count. Export CSV runs the query again for all rows. Stop ends the worker, and a new worker opens the same bytes (10a). The copy goes when you leave the console or lock Tallybound (8a, `app.letGo()`). The text that you typed stays until you lock Tallybound.
 - **Engine:** the engine has `consoleCopy()`, `saveSnippet()` (names are unique) and `deleteSnippet()`. `views()` gives the variables of a saved query, and lets only members with the console change one. `saveView()` keeps the variables.
 - **Screens** (`client/src/ui/screens/sqlpage.ts`, and the editor in `console.ts`, which loads when the console opens for the first time):
   - The list of Analytics gets SQL console, for members who have it, where the install has it.
@@ -1993,11 +1993,11 @@ Its checklist asked the questions on 2026-12-23. The answers were 1a, 2a, 3a, 4a
 
 - **Finding** (`client/src/palette.ts`, pure): each word that you type must match the name, by `matchRank()` (exact, then word starts, then the rest, in any script). Or, it must match the words of its type ("budget head", "account"), with a rank that is one lower. The best results are first in each section, and shorter names are first when two are equal. The palette shows up to 5 actions, 8 places and 5 views, with "and 4 more", which shows the remaining items of that section (5a). The matched spans are underlined in the accent, and spans that touch become one span.
 - **What it finds** (`client/src/ui/palette.ts`, read from the existing calls of the engine when it opens):
-  - Actions that your role may use: Add spend, "Add spend to <head>" for each live budget head, Add refund, Move between budget heads, Add transfer, Paid for someone, Add income, Add account, Add budget head, Plan next month, Invite someone, Export this workspace, Make a new view (a pivot), Lock tallybound (with an app lock), "Switch to <workspace>", and, while you type, "Search the Log for "…"" (1a, 3a).
+  - Actions that your role may use: Add spend, "Add spend to <head>" for each live budget head, Add refund, Move between budget heads, Add transfer, Paid for someone, Add income, Add account, Add budget head, Plan next month, Invite someone, Export this workspace, Make a new view (a pivot), Lock Tallybound (with an app lock), "Switch to <workspace>", and, while you type, "Search the Log for "…"" (1a, 3a).
   - Places: each screen and Settings page, budget heads (with their group), groups, accounts, members and tags (2a).
   - Views: the Analytics views, the SQL console where you have it, "Trends: <head>", and your saved views and those shared with you.
 - **Before you type:** the palette shows your 5 most recent choices that are still there, then Add spend (or Add) and Search the Log (4a). `localStorage` keeps them by ID only (`head:<id>`, `screen:/budget`). A tag is its name, and the typed text is the search, so the palette keeps neither of them.
-- **Keys and buttons:** `⌘K` (`Ctrl K`) opens the palette at all places after you unlock tallybound, also in fields, but not over a sheet or the question of a target (6a). Use `↑` `↓` to select, Enter to run, and Esc to close. An action with a key shows the key. The sidebar has a "Search… ⌘K" row at its top (7a). A phone has a search button next to notifications, which opens the palette full screen, with Cancel.
+- **Keys and buttons:** `⌘K` (`Ctrl K`) opens the palette at all places after you unlock Tallybound, also in fields, but not over a sheet or the question of a target (6a). Use `↑` `↓` to select, Enter to run, and Esc to close. An action with a key shows the key. The sidebar has a "Search… ⌘K" row at its top (7a). A phone has a search button next to notifications, which opens the palette full screen, with Cancel.
 - **Differs from the drawing:**
   - **"Search the Log for "…""** is the last action, which the drawing did not show.
 - **Found while building:**
@@ -2227,7 +2227,7 @@ The topic on 2026-12-24 was: is it possible to see the deployed version, and to 
 - **The release** (`.github/workflows/release.yml`): The image for each architecture gets a provenance attestation, and an SBOM that `anchore/sbom-action` makes and the release attests. The index of the joined tag gets its own provenance attestation. Thus, `gh attestation verify oci://…:1.4.0` works on the tag. The release pushes all of them to the registry, next to the image. New permissions: `id-token`, `attestations` and `artifact-metadata`, all `write`.
 - **Defaults chosen:**
   - The last 20 deployments.
-  - Only the migrations of the parts of tallybound.
+  - Only the migrations of the parts of Tallybound.
   - The build time is the time of the commit. Thus, the second builds of PR 2 are the same.
   - The image name has no `v` from the tag, because the release gives the image a tag without it.
 - **Not run before merging:** The release workflow runs only on a tag. We compared its steps with the inputs of each action, and we parsed them. We built the image locally with the arguments of the release and ran it. It recorded its version when it started.
@@ -2306,7 +2306,7 @@ On 2026-12-24, an inspection of the code comments and the product copy found the
 ### Decisions
 
 These are the decisions of the owner (2026-12-24):
-1. **Comments:** tallybound has many comments.
+1. **Comments:** Tallybound has many comments.
 2. **Contractions:** friendly copy (empty states, celebrations) can have contractions. Instructions and errors do not have contractions.
 3. **Boilerplate:** these items do not have a doc comment:
    - Migrations and code that a tool writes.
@@ -2341,7 +2341,7 @@ More decisions:
   - Doc comments: which functions must have one, and the forms for TSDoc and Sphinx, with examples.
   - The rules of STE Issue 9 that we use, with their numbers, in different words. Rule 4.2 (no contractions) has one exception: friendly copy.
   - Where STE does not apply.
-  - The technical nouns and technical verbs of tallybound (rules 1.5 and 1.12).
+  - The technical nouns and technical verbs of Tallybound (rules 1.5 and 1.12).
   - Product copy.
   - The check.
 - **The words of STYLE.md and of the other text in this PR** agree with the STE dictionary. A tool examined the words. The tool uses the copy of the standard that the owner has. For this cause, the tool is not in this repository. Names, labels and quoted text are exceptions.
@@ -2393,16 +2393,16 @@ The owner's rule: the code follows PEP 8 and the Django coding style for Python,
 - **Editors:** `.vscode/extensions.json`, `.vscode/settings.json` and `.editorconfig`.
 - **`bin/lint`** (and CI): `ruff check`, `ruff format --check`, Oxlint, `oxfmt --check` and the name check.
 
-## The new name: tallybound (as built)
+## The new name: Tallybound (as built)
 
-On 2026-12-26, the owner changed the name of the app from ironbank to tallybound.
+On 2026-12-26, the owner changed the name of the app from ironbank to Tallybound.
 
 - **Changed:** each "ironbank" in the repository became "tallybound", each "IRONBANK" became "TALLYBOUND" and each "Ironbank" became "Tallybound". These items have the new name:
   - The app, the docs and the headers of the requests.
   - The settings, the Python package `server/tallybound/` and `client/src/tallybound.ts`.
   - The names of the Docker images and volumes.
   - The labels of the signatures, for example `tallybound/change/v1`. The test vectors in `spec/vectors/` were made again.
-- **The name is in lowercase**, as the first name was, and as the logo writes it.
+- **The name has a capital T** ("Tallybound") where persons read it: the app, the docs and the user guide. The names in the code (the Python package, the labels, the volumes and the addresses) stay in lowercase.
 - **Not changed:**
   - The links to the GitHub repository, to GitHub Pages and to the image `ghcr.io/akshaybhalotia/ironbank`. They use the name of the repository, and the repository has the first name.
   - The contexts of the key derivation: `ib_auth_`, `ib_unlck`, `ib_recov`, `ib_copy_` and `ib_home_`.

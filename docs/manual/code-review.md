@@ -1,6 +1,6 @@
 # Examine a pull request
 
-This page tells how to examine a pull request in tallybound. It tells how to get the pull request on your computer, what CI examines and what it does not examine. Then it gives a general checklist, and a checklist for each type of change.
+This page tells how to examine a pull request in Tallybound. It tells how to get the pull request on your computer, what CI examines and what it does not examine. Then it gives a general checklist, and a checklist for each type of change.
 
 - [Get a pull request on your computer](#get-a-pull-request-on-your-computer)
 - [What CI examines, and what it does not](#what-ci-examines-and-what-it-does-not)
@@ -178,4 +178,4 @@ The screens are in `client/src/ui/screens/`. The routes are in `client/src/ui/sc
 - [ ] **What the server sees:** the change does not give the server more metadata than [protocol.md, "What the server admin can still see and do"](../../protocol.md#what-the-server-admin-can-still-see-and-do) lists. If it does, that section changes in the same pull request, with agreement.
 - [ ] **Push:** a notification from the server has no names or amounts. Its text is set in the service worker ([protocol.md, "Push notifications"](../../protocol.md#push-notifications)).
 - [ ] **Trust:** the change does not make the app trust data from the server that it can examine. Examples are a signature, a commitment or a hash ([protocol.md, "Threat model"](../../protocol.md#threat-model)).
-- [ ] **Limits:** the change keeps what [SECURITY.md, "What tallybound protects, and what it can't"](../../SECURITY.md#what-tallybound-protects-and-what-it-cannot-protect) tells.
+- [ ] **Limits:** the change keeps what [SECURITY.md, "What Tallybound protects, and what it can't"](../../SECURITY.md#what-tallybound-protects-and-what-it-cannot-protect) tells.

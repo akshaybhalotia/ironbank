@@ -1,7 +1,7 @@
 // The global scope of a dedicated worker, with the types that the worker sees.
 // The DOM types give `self` the postMessage of a window.
 
-/** The parts of the global scope that the workers of tallybound use. */
+/** The parts of the global scope that the workers of Tallybound use. */
 export type WorkerScope = {
   postMessage(message: unknown, transfer: Transferable[]): void;
   addEventListener(

@@ -78,7 +78,7 @@ export function workspaceStatus(app: App): TemplateResult {
     copyText(
       v,
       app,
-      `tallybound on ${location.host}, workspace ${w.id}:\n${details.join('\n')}`
+      `Tallybound on ${location.host}, workspace ${w.id}:\n${details.join('\n')}`
     );
   /**
    * Verify the workspace again, then load the problems again.

@@ -12,9 +12,9 @@ For the two methods, include this information:
 - The steps that show the problem again, or a proof of concept
 - The version (release tag or commit) that you tested.
 
-## What tallybound protects, and what it cannot protect
+## What Tallybound protects, and what it cannot protect
 
-tallybound encrypts each workspace on the devices of its members. The server keeps only ciphertext, and it sends only ciphertext to the devices. [`protocol.md`](./protocol.md) gives:
+Tallybound encrypts each workspace on the devices of its members. The server keeps only ciphertext, and it sends only ciphertext to the devices. [`protocol.md`](./protocol.md) gives:
 - The threat model
 - What the server admin can see and do, also with the encryption
 - The limits that we do not correct, but tell about in the doc.

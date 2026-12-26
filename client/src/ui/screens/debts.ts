@@ -2,7 +2,7 @@
 // "Paid for someone", the list "Between members" on Home's Books, and the
 // sheet "Settle up".
 // In a debt, `paid_for` owes money to `paid_by`. In a settling, `paid_by` gives
-// the money back to `paid_to`, by a transfer or outside tallybound.
+// the money back to `paid_to`, by a transfer or outside Tallybound.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
@@ -70,7 +70,7 @@ const field = (x: Readonly<Record<string, unknown>>, k: string): unknown =>
 /**
  * Give the name of a person: "You", or the name of the member.
  *
- * tallybound keeps the name of a member after the member leaves (7a).
+ * Tallybound keeps the name of a member after the member leaves (7a).
  *
  * @param d - The names of the members and your id.
  * @param id - The id of the person, or null.
@@ -393,7 +393,7 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
           <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')} placeholder="Concert tickets"></label>
         </div>
-        <p class="help">Only in ${wsName(app.workspace)}: nobody's books change. tallybound tells each member that it names.</p>
+        <p class="help">Only in ${wsName(app.workspace)}: nobody's books change. Tallybound tells each member that it names.</p>
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div>
@@ -497,7 +497,7 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
  * Open the sheet "Settle up" for a pair of members (8a, 9b).
  *
  * A settling is a transfer between accounts in Home's books, in the currency
- * of the debt. Or it is outside tallybound. A settling for less than the full
+ * of the debt. Or it is outside Tallybound. A settling for less than the full
  * amount is a "part-payment". One side of a transfer is always an account of
  * Home itself.
  *
@@ -639,7 +639,7 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
           app.requestUpdate();
         }}><span>${l}</span></label>`
             )}</div>`
-          : html`<p class="help">No two accounts in ${wsName(app.workspace)}'s books fit, so it is settled outside tallybound.</p>`
+          : html`<p class="help">No two accounts in ${wsName(app.workspace)}'s books fit, so it is settled outside Tallybound.</p>`
       }
       <div class="group">
         ${
@@ -651,7 +651,7 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
         <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} required></label>
         <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
       </div>
-      ${v.how === 'transfer' ? html`<p class="help">Any account in ${wsName(app.workspace)}'s books: its own, or ones members let it use. tallybound also records it as a transfer.</p>` : nothing}
+      ${v.how === 'transfer' ? html`<p class="help">Any account in ${wsName(app.workspace)}'s books: its own, or ones members let it use. Tallybound also records it as a transfer.</p>` : nothing}
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online}>Settle</button></div>

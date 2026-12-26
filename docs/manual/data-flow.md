@@ -108,7 +108,7 @@ There are two types of notification.
 1. **The device writes the message** with no text: the sender, the time and what occurred. The sender signs it, and the device seals it to the notification key of the recipient.
 2. **The device posts it** to `POST /api/v1/reminders`, with the time to send it. The server keeps it as a `Reminder` row.
 3. **Each 15 seconds,** the Celery beat runs `send_due_reminders` (`server/push/tasks.py`). It wraps each due message in Web Push encryption (`server/push/send.py`) and sends it to each push subscription of the recipient.
-4. **The service worker** gets the push. It holds no keys. If a window of tallybound is open, the service worker gives the message to that window. The app in the window opens it, examines the signature, and writes the words from its own copy of the data.
+4. **The service worker** gets the push. It holds no keys. If a window of Tallybound is open, the service worker gives the message to that window. The app in the window opens it, examines the signature, and writes the words from its own copy of the data.
 5. **If no window is open,** the service worker shows a general text.
 
 [protocol.md, "Push notifications"](../../protocol.md#push-notifications) gives the rules, and [Find the cause of a problem, "Push and reminders"](debugging.md#push-and-reminders) tells how to find a problem.

@@ -270,7 +270,7 @@ export function lastUsed(iso: string, now = Date.now()): string {
 // The server kept a change, but it must refuse such a change (rules 1-3).
 // These words tell what each check means, in plain words.
 const PROBLEMS: Record<string, string> = {
-  malformed: 'is not in a format that tallybound reads',
+  malformed: 'is not in a format that Tallybound reads',
   unknown_version: 'uses a format that this app does not know',
   wrong_workspace: 'belongs to another workspace',
   device_not_current: 'came from a device that was signed out at that time',
@@ -280,7 +280,7 @@ const PROBLEMS: Record<string, string> = {
   stale_epoch: 'was locked with an old key',
   device_seq_gap:
     'comes after a change from the same device, and that change is missing',
-  replayed: 'is a copy of a change that tallybound applied before',
+  replayed: 'is a copy of a change that Tallybound applied before',
 };
 
 /**
@@ -353,12 +353,12 @@ const WHY: Record<string, string> = {
   not_deleted: 'It was not deleted: another device restored it first',
   already_answered: 'Another person answered that first',
   stale_epoch: "The household's keys changed before it synced",
-  unreadable: 'tallybound could not read it',
+  unreadable: 'Tallybound could not read it',
   // Versions 15 to 27, and the `malformed` changes (review C.3.5).
   bad_field: 'A part of it was not correct',
   missing_field: 'A necessary part of it was missing',
   fixed_field: 'It changed a part that must not change',
-  wrong_entity_id: 'tallybound could not read it',
+  wrong_entity_id: 'Tallybound could not read it',
   unknown_entity_type: 'Only a newer version of the app can read it',
   not_due: 'It was not due on that day',
   skipped: 'That day was skipped by then',

@@ -1,6 +1,6 @@
 # Changes to data and formats
 
-This page tells how to change the data that tallybound keeps and the formats that it sends. Each change on this page can break the data of persons, or make devices give different results. Thus each procedure tells which tests and which docs must change together.
+This page tells how to change the data that Tallybound keeps and the formats that it sends. Each change on this page can break the data of persons, or make devices give different results. Thus each procedure tells which tests and which docs must change together.
 
 - [Before each change](#before-each-change)
 - [Server models](#server-models)

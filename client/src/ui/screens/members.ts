@@ -254,7 +254,7 @@ function leaveSheet(app: App, open: number): void {
   app.openSheet(
     () => html`<h2 class="title small">Leave ${name}?</h2>
     <p>${name} goes from all your devices, and you cannot see the data that members add after that. To join again, you must get a new invite.</p>
-    ${open ? html`<p class="dim">tallybound cancels ${name}'s open invites, in case you saw the links.</p>` : nothing}
+    ${open ? html`<p class="dim">Tallybound cancels ${name}'s open invites, in case you saw the links.</p>` : nothing}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Stay</button><button class="pill danger" ?disabled=${app.busy} @click=${leave}>Leave ${name}</button></div>`
   );

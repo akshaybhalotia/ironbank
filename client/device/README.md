@@ -29,7 +29,7 @@ bin/device check argon        # Argon2id's time and memory ceiling on the phone
 ## If the app waits at its logo
 
 Safari can keep a page from an earlier build, and this page can continue to hold the lock of the app. Close the
-tallybound tabs in Safari. As an alternative, use a new port. A new port is a new origin, with no kept data:
+Tallybound tabs in Safari. As an alternative, use a new port. A new port is a new origin, with no kept data:
 `TALLYBOUND_DEVICE_PORT=8444 bin/device browser`.
 
 ## How it works

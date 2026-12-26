@@ -1,6 +1,6 @@
-# Deploying tallybound
+# Deploying Tallybound
 
-This guide tells you how to run tallybound on your server. It also tells you how to update tallybound and how to move it.
+This guide tells you how to run Tallybound on your server. It also tells you how to update Tallybound and how to move it.
 The [README](./README.md#settings) has the full list of settings. [RELEASING.md](./RELEASING.md) tells maintainers how
 they make a release.
 

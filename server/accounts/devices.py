@@ -88,7 +88,7 @@ def revoke(request, device_id):
         id=device_id, user=request.user, revoked_at__isnull=True
     ).first()
     if not device:
-        raise ApiError(404, "not_found", "tallybound cannot find that device.")
+        raise ApiError(404, "not_found", "Tallybound cannot find that device.")
     device.revoked_at = timezone.now()
     device.save(update_fields=["revoked_at"])
     # Only the first sign-out of the device sends the notification. This
@@ -101,7 +101,7 @@ def revoke(request, device_id):
         except_device=request.session.get("device_id"),
     )
     # The session of the device stops at its next request. The middleware in
-    # tallybound gives the error code ``device_revoked``.
+    # Tallybound gives the error code ``device_revoked``.
     return {"ok": True}
 
 

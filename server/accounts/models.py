@@ -23,7 +23,7 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser):
-    """A tallybound account.
+    """A Tallybound account.
 
     ``password`` holds an Argon2 hash of the sign-in half of the stretched
     password (protocol.md). It does not hold the password. The server keeps

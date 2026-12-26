@@ -1,4 +1,4 @@
-# Releasing tallybound
+# Releasing Tallybound
 
 This guide is for maintainers. It tells you how to make a release and which steps the release workflow does. It also
 tells you what to do if a step fails. [DEPLOYING.md](./DEPLOYING.md) tells server owners how to run a release.
@@ -36,7 +36,7 @@ remove it.
 
 ## Choose the version
 
-tallybound uses [SemVer](https://semver.org/):
+Tallybound uses [SemVer](https://semver.org/):
 
 - **Major (`2.0.0`):** a server owner must do a step to update, or a device cannot read data of the earlier version
   without a migration. Examples are a change to the wire format or to the encryption, or a change to a setting that is

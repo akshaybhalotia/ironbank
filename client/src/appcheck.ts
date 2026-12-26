@@ -1,4 +1,4 @@
-// The check that tells if a version of the app is a published tallybound release.
+// The check that tells if a version of the app is a published Tallybound release.
 // The service worker of a version names the hash of each file that the app
 // loads. It refuses all other files. Thus the hash of the service worker
 // identifies the full version. The check finds this hash in the list that

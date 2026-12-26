@@ -1,6 +1,6 @@
 # Prompt enhancement: planning notes
 
-This file is the decision record for tallybound. It changes `init_prompt.md` and `architecture.md` into a specification that we can build. These two files keep their first content, as the start point (`architecture.md` has a note about the changes). When we wrote this file, nothing was built. `build.md` records the build.
+This file is the decision record for Tallybound. It changes `init_prompt.md` and `architecture.md` into a specification that we can build. These two files keep their first content, as the start point (`architecture.md` has a note about the changes). When we wrote this file, nothing was built. `build.md` records the build.
 
 The Decisions section at the end of this file is the primary record. The sections before it are the initial findings and questions, which we keep as history. If these sections say **open** or **proposed**, or if they do not agree with a decision, the Decisions section is correct. `todo.md` gives a list of all the items that we keep for a subsequent time.
 
@@ -32,7 +32,7 @@ The Decisions section at the end of this file is the primary record. The section
 
 ## A. Architecture conflicts (notes vs Meal Planner decisions)
 
-| # | `architecture.md` says | Meal Planner decided | Proposed for tallybound |
+| # | `architecture.md` says | Meal Planner decided | Proposed for Tallybound |
 |---|---|---|---|
 | A1 | Encryption on the client, the data stays with the client, as in 1Password | Data on the server (the home server is the "device"), encrypted at rest with Active Record encryption, no client E2EE | **open.** The same as Meal Planner, if a hosted server or a server for many households is not a goal. Client E2EE prevents server-side reports, recurring entries and search, and this app uses these items much. |
 | A2 | Always in sync, as in Linear | Live updates through Turbo Streams / Solid Cable, no offline-first engine | **open.** The same, and possibly also an offline queue that can only *add* spends (A7). |
@@ -340,7 +340,7 @@ These decisions are final, after nine rounds of questions.
 **Design**
 - Handwritten style only for headings and decoration.
 - A monospace font (OFL license) for amounts, aligned on the right.
-- The first name was "ironbank". On 2026-12-26 the name changed to "tallybound", with a new logo that is not a copy of a known logo.
+- The first name was "ironbank". On 2026-12-26 the name changed to "Tallybound", with a new logo that is not a copy of a known logo.
 
 **Migration:** start clean with opening balances. No import of history.
 

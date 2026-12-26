@@ -1,6 +1,6 @@
 # Add a new part
 
-This page tells how to add a new part to tallybound. The sections below give each type of part. Each section gives a commit that did the same work before. It also gives the files that a change touches, in sequence, with the tests and the docs.
+This page tells how to add a new part to Tallybound. The sections below give each type of part. Each section gives a commit that did the same work before. It also gives the files that a change touches, in sequence, with the tests and the docs.
 
 - [Before you add a part](#before-you-add-a-part)
 - [A screen](#a-screen)
@@ -172,10 +172,10 @@ There are two types of notification. Select the type from what the server can se
 5. Add a unit test of the words in `client/test/`, and an engine test that the recipient gets the alert.
 6. Do the check by hand on a phone, with `send_due_reminders` ([TESTING.md, "Sealed alerts"](../../TESTING.md#sealed-alerts)).
 
-**Result:** the recipient sees the words when a tallybound window is open. With no window open, the phone shows the general text of the service worker.
+**Result:** the recipient sees the words when a Tallybound window is open. With no window open, the phone shows the general text of the service worker.
 
 **If it fails:**
-- **The phone shows the general text:** no tallybound window was open to decrypt the alert, or the alert was a replay. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
+- **The phone shows the general text:** no Tallybound window was open to decrypt the alert, or the alert was a replay. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
 - **The recipient gets nothing:** the recipient has no device that can get push, or the server did not get the alerts. Read [Find the cause of a problem, "Push and reminders"](debugging.md#push-and-reminders).
 
 ## A background job

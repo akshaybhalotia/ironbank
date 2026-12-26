@@ -2,7 +2,7 @@
 // subscription. The engine registers the push subscription with the server.
 // The notifications do not contain details. The service worker shows text that
 // is in its code (sw.ts).
-// On an iPhone, the browser gives push only after tallybound is on the Home
+// On an iPhone, the browser gives push only after Tallybound is on the Home
 // Screen.
 import {call} from './util.ts';
 

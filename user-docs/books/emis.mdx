@@ -1,9 +1,9 @@
 ---
 title: "EMIs"
-description: "How to record an EMI on a loan, how tallybound divides it into principal and interest, and how to change the split."
+description: "How to record an EMI on a loan, how Tallybound divides it into principal and interest, and how to change the split."
 ---
 
-An EMI is one entry that pays one EMI of a [loan](/books/loans), as the bank shows it. tallybound divides the amount into principal and interest for you. The principal decreases the loan. On a loan taken, the full amount comes off a budget head. On a loan given, the interest is income.
+An EMI is one entry that pays one EMI of a [loan](/books/loans), as the bank shows it. Tallybound divides the amount into principal and interest for you. The principal decreases the loan. On a loan taken, the full amount comes off a budget head. On a loan given, the interest is income.
 
 ## How it works
 
@@ -18,23 +18,23 @@ An EMI is one entry that pays one EMI of a [loan](/books/loans), as the bank sho
 
 The account must be an account of the workspace in the currency of the loan. It cannot be a card, a loan, or a type that you owe. A closed account is not in the list.
 
-### How tallybound divides an EMI
+### How Tallybound divides an EMI
 
-1. tallybound finds the amount that was really left on the loan before the date of the EMI. This includes all EMIs, part-payments and other entries before that date.
-2. It calculates the interest on that amount, with the terms of the loan for that EMI. The method is the same as for the plan. See [How tallybound makes the plan](/books/loans#how-tallybound-makes-the-plan).
+1. Tallybound finds the amount that was really left on the loan before the date of the EMI. This includes all EMIs, part-payments and other entries before that date.
+2. It calculates the interest on that amount, with the terms of the loan for that EMI. The method is the same as for the plan. See [How Tallybound makes the plan](/books/loans#how-tallybound-makes-the-plan).
 3. The principal is the amount minus the interest. If the amount is less than the interest, the principal is zero, and all of the amount is interest.
 
 The sheet tells you the result, for example "₹8,400.00 lowers what you owe. ₹4,055.00 is interest. Calculated from the remaining amount." On a loan given, it is "[amount] lowers what [person] owes. [amount] is interest, as income."
 
-tallybound fills in the amount from the plan. For the last EMI, or if less is left than one EMI, the amount is what is left plus its interest. After a part-payment, less is left. Thus the interest of the next EMI is less and the principal is more.
+Tallybound fills in the amount from the plan. For the last EMI, or if less is left than one EMI, the amount is what is left plus its interest. After a part-payment, less is left. Thus the interest of the next EMI is less and the principal is more.
 
 ### The split of the lender
 
-The statement of the lender can show a different split. Tap **Change split** and type the principal and the interest. tallybound then keeps your numbers. A loan without EMIs has no plan, so you must always type the split. The sheet tells you "This loan has no schedule, so type the lender's split."
+The statement of the lender can show a different split. Tap **Change split** and type the principal and the interest. Tallybound then keeps your numbers. A loan without EMIs has no plan, so you must always type the split. The sheet tells you "This loan has no schedule, so type the lender's split."
 
 ### Which EMI
 
-On a loan with EMIs, each EMI pays one due date of the plan. You can record only one EMI for each due date. tallybound offers the due dates that are not recorded, from the day that the loan starts. You cannot change the due date of an EMI after you save it.
+On a loan with EMIs, each EMI pays one due date of the plan. You can record only one EMI for each due date. Tallybound offers the due dates that are not recorded, from the day that the loan starts. You cannot change the due date of an EMI after you save it.
 
 ### Missed EMIs
 
@@ -54,7 +54,7 @@ All these actions need a connection.
 
 1. Open the loan in Books.
 2. Tap **Record an EMI**. To record a missed EMI, tap **Record it** in its notice.
-3. Make sure that the amount is correct. tallybound fills it in from the plan.
+3. Make sure that the amount is correct. Tallybound fills it in from the plan.
 4. In **From** (on a loan given, **Into**), pick the account.
 5. In **When**, pick the day of the payment. The default is the due date if it is in the past, or today.
 6. In **Which EMI**, pick the due date that this EMI pays, for example "Due 5 Jan".
@@ -73,7 +73,7 @@ If you have no account that can pay the EMI, the sheet shows "Add an account in 
 2. Type **Principal** and **Interest** (on a loan given, **Interest, as income**), as the statement of the lender shows them. The amount is the total of the two.
 3. Tap **Save EMI** or **Save changes**.
 
-The sheet shows "As the lender's statement says." To let tallybound calculate the split again, tap **Work it out again**.
+The sheet shows "As the lender's statement says." To let Tallybound calculate the split again, tap **Work it out again**.
 
 ### Edit an EMI
 
@@ -103,14 +103,14 @@ If you recorded an EMI as a transfer into a loan taken (or out of a loan given),
 4. Fill in the other fields.
 5. Tap **Save EMI and delete the transfer**.
 
-tallybound saves the EMI first, and then deletes the transfer. If it cannot delete the transfer, the sheet "The transfer is not deleted" opens: "tallybound saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice." Tap **Delete the transfer**, or tap **Later** and delete it yourself. See [Transfers and income](/books/transfers-and-income).
+Tallybound saves the EMI first, and then deletes the transfer. If it cannot delete the transfer, the sheet "The transfer is not deleted" opens: "Tallybound saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice." Tap **Delete the transfer**, or tap **Later** and delete it yourself. See [Transfers and income](/books/transfers-and-income).
 
 ## How it works with other features
 
 - **The Log and Books.** An EMI shows as "EMI for [loan]" or "EMI from [person]". On the page of an account, its row shows the budget head and the split, for example "On Home loan. Principal ₹8,400.00, interest ₹4,055.00". On a loan given, the row ends with ", as income".
 - **Budget heads.** On a loan taken, the EMI uses its budget head as a spend does. See [Budget heads](/budget/budget-heads).
 - **EMIs that repeat.** An EMI that repeats follows the plan of the loan. It always asks you first. See [Repeating entries](/log/repeating).
-- **Reminders.** tallybound reminds you 3 days before an EMI and on its day, if nobody recorded it and no repeated entry pays it. See [Reminders](/notifications/reminders).
+- **Reminders.** Tallybound reminds you 3 days before an EMI and on its day, if nobody recorded it and no repeated entry pays it. See [Reminders](/notifications/reminders).
 - **Notifications.** If a different member changes, deletes or restores your EMI, you get "[member] changed your EMI" (or "deleted", or "restored"). See [Notifications](/notifications/notifications).
 
 ## Limits
@@ -128,7 +128,7 @@ tallybound saves the EMI first, and then deletes the transfer. If it cannot dele
 <details>
 <summary>{"Why is the interest of this EMI different from the plan?"}</summary>
 
-  tallybound calculates the interest on the amount that was really left before the date of the EMI. After a part-payment, or if you paid an earlier EMI late, that amount is different from the plan. If the lender shows a different split, tap **Change split**.
+  Tallybound calculates the interest on the amount that was really left before the date of the EMI. After a part-payment, or if you paid an earlier EMI late, that amount is different from the plan. If the lender shows a different split, tap **Change split**.
 
 </details>
 <details>
