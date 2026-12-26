@@ -78,7 +78,7 @@ await cp(
   `${out}/assets/sqlite3.wasm`
 );
 await cp('index.html', `${out}/index.html`);
-// For an install to a Home Screen, with a placeholder icon.
+// For an install to a Home Screen, with the icons of the logo (design.md, The logo).
 await cp('manifest.webmanifest', `${out}/manifest.webmanifest`);
 await cp('assets/app-icon', `${out}/icons`, {recursive: true});
 

@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **The app has a logo:** a ledger with a strap and a wax seal. It shows before the name on the screens for sign-in, sign-up, unlock and loading, in the colors of your accent. It is also the icon of the browser tab, the Home Screen and the notifications, and the logo of the user guide and the README.
   - **The new name of the app is tallybound** (it was ironbank). No copy of the app is in use, thus no data must move. The name changed in these items:
     - The app, the docs and the labels of the signatures.
     - The settings (`TALLYBOUND_*`) and the headers (`Tallybound-*`).

@@ -39,6 +39,14 @@ ib-illustration .glyph { fill: var(--ink); font-family: var(--mono); }
 ib-illustration .t-cobalt { fill: var(--g-cobalt-bg); }
 ib-illustration .t-green { fill: var(--g-green-bg); }
 ib-illustration .t-violet { fill: var(--g-violet-bg); }
+/* The logo (design.md, The logo): the cover in the accent, the strap in its pair, the seal always wax red. */
+ib-logo { display: inline-block; line-height: 0; }
+ib-logo svg { width: 34px; height: 34px; }
+ib-logo .lg-ink { stroke: var(--ink); }
+ib-logo .lg-ink-fill { fill: var(--ink); }
+ib-logo .lg-cover { fill: var(--acc); }
+ib-logo .lg-strap { fill: var(--acc-pair); }
+ib-logo .lg-seal { fill: var(--seal); }
 
 /* ---------- buttons ---------- */
 .pill { display: inline-flex; gap: 10px; align-items: center; justify-content: center; border: 0; border-radius: var(--r-pill);

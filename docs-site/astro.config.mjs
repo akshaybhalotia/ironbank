@@ -24,6 +24,7 @@ export default defineConfig({
     starlight({
       title: 'tallybound user guide',
       favicon: '/favicon.png',
+      logo: {src: './src/assets/logo.svg'},
       sidebar,
       customCss: ['./src/styles/theme.css'],
       components: {

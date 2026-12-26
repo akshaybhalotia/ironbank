@@ -3,7 +3,7 @@
 
 ib-app { display: block; min-height: 100dvh; }
 [hidden] { display: none !important; }
-.mark { font: 400 26px/1 var(--hand); color: var(--ink); text-decoration: none; }
+.mark { display: inline-flex; align-items: center; gap: 8px; font: 400 26px/1 var(--hand); color: var(--ink); text-decoration: none; }
 .top-link { text-decoration: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

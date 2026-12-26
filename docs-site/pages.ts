@@ -43,6 +43,8 @@ for (const file of found) {
 }
 mkdirSync('public', {recursive: true});
 cpSync(join(pages, 'favicon.png'), 'public/favicon.png');
+mkdirSync('src/assets', {recursive: true});
+cpSync(join(pages, 'logo.svg'), 'src/assets/logo.svg');
 
 const listed: string[] = JSON.parse(readFileSync(join(pages, 'sidebar.json'), 'utf8')).flatMap(
   (group: {items: string[]}) => group.items

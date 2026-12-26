@@ -1,5 +1,6 @@
 <!-- PROJECT LOGO -->
 <div align="center">
+  <img src="client/assets/illustrations/logo.svg" width="96" height="96" alt="The tallybound logo: a ledger with a strap and a wax seal">
   <h2>tallybound</h2>
 
   A self-hosted app for the money of a household, with end-to-end encryption: accounts, budgets and the division of expenses.

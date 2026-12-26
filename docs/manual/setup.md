@@ -136,7 +136,7 @@ The tests on a real iPhone are optional. They must have a Mac, a USB cable, two 
 7. Remove the folders that the builds and the tests made:
    ```sh
    rm -rf client/node_modules client/dist e2e-results client/device/pw/out
-   rm -rf docs-site/node_modules docs-site/dist docs-site/.astro docs-site/src/content/docs docs-site/public/favicon.png
+   rm -rf docs-site/node_modules docs-site/dist docs-site/.astro docs-site/src/content/docs docs-site/public/favicon.png docs-site/src/assets/logo.svg
    ```
 8. If you do not keep the local backup copy of the stack, remove the folder `backups` at the root of the checkout.
 9. Remove the images that the scripts built:

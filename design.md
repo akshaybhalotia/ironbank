@@ -8,7 +8,7 @@ This file tells how tallybound looks, feels and reads, and how to build screens 
 |---|---|---|
 | Guidelines | This file | The rules and their causes: feel, color, layout, components, patterns, writing, accessibility |
 | Tokens | `client/src/ui/tokens.css` | All the colors, fonts and radii, for light and dark. No other part of the app writes a color value |
-| Components | `client/src/ui/base.css`, `client/src/ui/elements.ts` | Plain CSS on native elements, plus `<ib-icon>` and `<ib-illustration>` |
+| Components | `client/src/ui/base.css`, `client/src/ui/elements.ts` | Plain CSS on native elements, plus `<ib-icon>`, `<ib-illustration>` and `<ib-logo>` |
 | Color names | `client/src/ui/colours.ts` | The names of the accents and the group colors that persons see |
 | Assets | `client/assets/`, and npm `lucide-static` | Fonts and icons (each with its licenses), illustrations, and the paper and ink textures. All the icons are from Lucide, but not the marigold |
 | Gallery | `client/gallery.html`. Run `bin/gallery` and open http://localhost:8001/gallery/ | All the components in all their states, in the two themes and all twelve accents, with the HTML for each |
@@ -282,6 +282,18 @@ The first chart is the burndown of a loan. The app draws charts as SVG, with no 
 - **Style:** line art with a 3px ink stroke and round caps, over a soft blob in the tint of the accent. Fills come from the group colors and the coin yellow.
 - **The set:** the scales (Reconcile: "{account} balances", `client/src/ui/screens/reconcile.ts:548`) and the tallybound safe with a ₹ coin (empty and waiting states).
 - **Files:** `client/assets/illustrations`. Each part gets its color from its class (`blob`, `ink`, `sheet`, `coin`…), with styles in `base.css`. Thus, the parts follow the theme and the accent.
+
+## The logo
+
+- **The mark:** a ledger with a strap. A wax seal with a tally of five marks is on the cover. The ledger keeps the count, and the seal holds it until the dues are paid. The owner chose it on 2026-12-26.
+- **The colors:** the cover has the accent and the strap has the pair color of the accent. The seal is always wax red (`--seal`), on a cream disc. The wax red is darker than all the accents. Thus the contrast between the seal and the disc is 7.9:1 in all accents. It is not the red of `--over`, thus the logo does not look like a warning.
+- **In the app:** `<ib-logo name="mark">` before the name, in the wordmark of the screens for sign-in, sign-up, unlock and loading. The file is `client/assets/illustrations/logo.svg`. Its parts get their colors from their classes (`lg-cover`, `lg-strap`, `lg-seal`, `lg-ink`), with styles in `base.css`.
+- **Fixed colors:** these items cannot change with the accent, thus they use the marigold accent:
+  - The icon for the Home Screen and the install (`client/assets/app-icon/icon-*.png`, `apple-touch-icon.png`), on the paper color.
+  - The icon of the browser tab (`favicon.svg`, `favicon-32.png`).
+  - The icon of the notifications, the README and the user guide.
+- **Small sizes:** at 32 px and less, the seal of the full mark is only a dot. Thus the icon of the tab is a simple shape of the mark. It has the ledger, the strap and a plain seal on the disc, with thicker lines.
+- **The icon for the Home Screen** has the mark in the center 72%. Thus a circular mask does not cut the mark (`"purpose": "maskable"` in the manifest).
 
 ## Writing
 

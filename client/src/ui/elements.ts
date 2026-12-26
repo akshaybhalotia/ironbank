@@ -1,4 +1,4 @@
-// The elements `<ib-icon name="cart">` and `<ib-illustration name="safe">`.
+// The elements `<ib-icon name="cart">`, `<ib-illustration name="safe">` and `<ib-logo name="mark">`.
 // They put the SVG files of client/assets into the page. Thus the CSS of the
 // page gives them their colors.
 // - The icons use `currentColor`.
@@ -35,6 +35,7 @@ import tablet from 'lucide-static/icons/tablet.svg';
 import tick from 'lucide-static/icons/check.svg';
 import wallet from 'lucide-static/icons/wallet.svg';
 import flower from '../../assets/icons/flower.svg';
+import logo from '../../assets/illustrations/logo.svg';
 import safe from '../../assets/illustrations/safe.svg';
 import scales from '../../assets/illustrations/scales.svg';
 
@@ -104,3 +105,4 @@ function svgElement(tag: string, files: Record<string, string>): void {
 
 svgElement('ib-icon', ICONS);
 svgElement('ib-illustration', ILLUSTRATIONS);
+svgElement('ib-logo', {mark: logo});

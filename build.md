@@ -2409,3 +2409,21 @@ On 2026-12-26, the owner changed the name of the app from ironbank to tallybound
   - The names of the custom elements, for example `ib-app` and `ib-icon`.
   - `init_prompt.md` and the notes in `tool_spec/`. They do not contain the name.
 - **Data:** no copy of the app is in use. Thus the labels and the names changed with no migration. On a computer that ran the stack before, the volume `ironbank_data` stays until you remove it.
+
+## The logo (as built)
+
+On 2026-12-26, the owner chose the logo: the "sealed ledger", with the wax red seal on a cream disc. The owner asked for the logo in all the places where it is necessary. design.md, "The logo", gives the rules.
+
+- **Where it shows:**
+  - The wordmark of the screens for sign-in, sign-up, unlock and loading (`<ib-logo>`), in the colors of the accent.
+  - The icons for the Home Screen and the install, and the icon of the browser tab.
+  - The icon of the notifications.
+  - The logo and the icon of the user guide, and the top of the README.
+  - The gallery, in its own section.
+- **Choices made:**
+  - The icons that cannot change with the accent use marigold.
+  - The tab icon is a simple shape of the mark, because the full seal is only a dot at 16 px.
+  - The signed-in screens have no wordmark at this time, thus they have no logo. A change to their layout needs a mock-up first.
+  - The logo has no image for link previews, because the app is private to each household.
+- **Not changed:** the image of the GitHub repository for social media. It is a setting of the repository, not a file.
+
