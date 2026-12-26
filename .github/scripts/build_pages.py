@@ -63,7 +63,7 @@ def build(source: Path, out: Path, version: str, base: str, site: str) -> None:
     :param source: The checkout of the version.
     :param out: The folder for the built pages.
     :param version: The version: a tag, or "next".
-    :param base: The path of the site, for example ``/ironbank/``.
+    :param base: The path of the site, for example ``/tallybound/``.
     :param site: The origin of the site, for example ``https://owner.github.io``.
     """
     args = {

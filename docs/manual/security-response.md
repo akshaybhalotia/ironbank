@@ -28,11 +28,11 @@ The project and each server have these secrets:
 
 **Steps:**
 1. In Docker Hub, make a new personal access token with read access only.
-2. Set the new token for Actions: `gh secret set DOCKERHUB_TOKEN --repo akshaybhalotia/ironbank`. Paste the token when `gh` asks.
-3. Set the new token for Dependabot: `gh secret set DOCKERHUB_TOKEN --app dependabot --repo akshaybhalotia/ironbank`. `.github/dependabot.yml` uses it.
+2. Set the new token for Actions: `gh secret set DOCKERHUB_TOKEN --repo akshaybhalotia/tallybound`. Paste the token when `gh` asks.
+3. Set the new token for Dependabot: `gh secret set DOCKERHUB_TOKEN --app dependabot --repo akshaybhalotia/tallybound`. `.github/dependabot.yml` uses it.
 4. If the username changed, set `DOCKERHUB_USERNAME` in the same two locations.
 5. In Docker Hub, delete the token that leaked.
-6. Start the Security workflow, which pulls from `dhi.io`: `gh workflow run Security --repo akshaybhalotia/ironbank`.
+6. Start the Security workflow, which pulls from `dhi.io`: `gh workflow run Security --repo akshaybhalotia/tallybound`.
 7. Tell each developer who used the leaked token in `docker login dhi.io` to sign in again with a new token.
 
 **Result:** `gh secret list` and `gh secret list --app dependabot` show a new date for the token. The `audit` job of the Security run passes the sign-in step.
@@ -124,12 +124,12 @@ The repository is public. When a person pushes a commit, clones, forks and cache
 5. Compare the problem with [protocol.md, "Threat model"](../../protocol.md#threat-model) and ["Limits we document instead of fixing"](../../protocol.md#limits-we-document-instead-of-fixing).
 6. If the problem is a limit that protocol.md gives, tell the reporter, with the link. Then close the advisory.
 7. Set the severity, the package and the versions that the problem affects. Only the last release gets corrections ([SECURITY.md](../../SECURITY.md#supported-versions)).
-8. Make a temporary private fork from the advisory page, or with `gh api -X POST repos/akshaybhalotia/ironbank/security-advisories/<ghsa id>/forks`.
+8. Make a temporary private fork from the advisory page, or with `gh api -X POST repos/akshaybhalotia/tallybound/security-advisories/<ghsa id>/forks`.
 9. Correct the problem in the fork, with a test that shows the problem. Add a line in the "Unreleased" section of `CHANGELOG.md`.
 10. Run all the tests on your computer, because Actions does not run in a temporary private fork: `bin/test`, `bin/npm test`, `bin/e2e`, `bin/lint` and `bin/docs --strict`.
 11. Merge the pull request of the fork from the advisory page. Then wait for CI on `main`.
 12. Make a patch release immediately ([Releases](releases.md#make-the-release)).
-13. Set the patched version in the advisory. Then publish it from the advisory page, or with `gh api -X PATCH repos/akshaybhalotia/ironbank/security-advisories/<ghsa id> -f state=published`.
+13. Set the patched version in the advisory. Then publish it from the advisory page, or with `gh api -X PATCH repos/akshaybhalotia/tallybound/security-advisories/<ghsa id> -f state=published`.
 14. Add a link to the advisory in the notes of the GitHub release. Then tell the reporter.
 
 **Result:** the advisory is public, with the patched version. The release has the correction, and the CHANGELOG entry names it.
@@ -148,7 +148,7 @@ The repository is public. When a person pushes a commit, clones, forks and cache
 The workflow `.github/workflows/security.yml` runs each Monday at 05:17 UTC, and you can also start it by hand. Its `audit` job runs `bin/lint`, which includes `uv audit` for the Python packages and `npm audit --audit-level=low` for the npm packages ([TESTING.md, "Lint"](../../TESTING.md#lint)). Its `secrets` job runs the scan of the history. Dependabot also opens pull requests for new versions each week.
 
 **Steps:**
-1. Find the run that failed: `gh run list -w Security --repo akshaybhalotia/ironbank`.
+1. Find the run that failed: `gh run list -w Security --repo akshaybhalotia/tallybound`.
 2. Read the lines that failed: `gh run view <run id> --log-failed`.
 3. Find the package, its advisory and the first version that corrects it.
 4. Find if the package is a runtime dependency. Read `dependencies` in `server/pyproject.toml` and `dependencies` in `client/package.json`. Also find its parent in `server/uv.lock` or `client/package-lock.json`.
@@ -211,7 +211,7 @@ The lost device keeps the data that it saved before this point, unless it connec
 7. Make sure that the image is the published image ([Examine the crypto, the protocol and a release, "A release image"](auditing.md#a-release-image)).
 8. Copy the database from the record folder, but not the `secrets` folder. The new server makes new keys.
 9. Start the server: `docker compose up -d`.
-10. Make sure that the server sends the published app. Compare the output of `curl -fsS https://<server>/sw.js | sha256sum` with `sw_sha256` in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json).
+10. Make sure that the server sends the published app. Compare the output of `curl -fsS https://<server>/sw.js | sha256sum` with `sw_sha256` in [`releases.json`](https://akshaybhalotia.github.io/tallybound/releases.json).
 11. Tell the persons what occurred, and the steps below.
 
 Tell each person these steps:

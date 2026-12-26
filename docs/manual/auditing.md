@@ -120,14 +120,14 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 **Before you start:** the GitHub CLI (`gh`), Docker with a buildx builder that writes OCI images (`docker buildx create --use`), and a sign-in to `dhi.io`.
 
 **Steps:**
-1. Make sure of the attestations of the image: `gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:<version> --repo akshaybhalotia/ironbank`.
-2. Get the SBOM of the image: `gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:<version> --repo akshaybhalotia/ironbank --predicate-type https://spdx.dev/Document/v2.3 --format json`. The type comes from the `spdxVersion` field of the SBOM. Syft writes SPDX 2.3. If Syft writes a different version, change the end of the type to agree with it.
+1. Make sure of the attestations of the image: `gh attestation verify oci://ghcr.io/akshaybhalotia/tallybound:<version> --repo akshaybhalotia/tallybound`.
+2. Get the SBOM of the image: `gh attestation verify oci://ghcr.io/akshaybhalotia/tallybound:<version> --repo akshaybhalotia/tallybound --predicate-type https://spdx.dev/Document/v2.3 --format json`. The type comes from the `spdxVersion` field of the SBOM. Syft writes SPDX 2.3. If Syft writes a different version, change the end of the type to agree with it.
 3. Build the image again from the tag: `git checkout v<version> && bin/reproduce --compare` ([README, "What the server runs"](../../README.md#what-the-server-runs)).
-4. Get the entry of the release: `curl -fsSLO https://akshaybhalotia.github.io/ironbank/releases/v<version>.json`.
-5. Make sure of the attestation of the entry: `gh attestation verify v<version>.json --repo akshaybhalotia/ironbank`.
+4. Get the entry of the release: `curl -fsSLO https://akshaybhalotia.github.io/tallybound/releases/v<version>.json`.
+5. Make sure of the attestation of the entry: `gh attestation verify v<version>.json --repo akshaybhalotia/tallybound`.
 6. Calculate the hashes of the app in the image:
    ```sh
-   docker run --rm --entrypoint python3 ghcr.io/akshaybhalotia/ironbank:<version> -m tallybound.treehash /client/dist
+   docker run --rm --entrypoint python3 ghcr.io/akshaybhalotia/tallybound:<version> -m tallybound.treehash /client/dist
    ```
 7. Compare `client_sha256` and `sw_sha256` with the entry, and with `/api/v1/status` of a server that runs the release.
 8. Calculate the hash of the service worker that a server sends: `curl -fsS https://<server>/sw.js | sha256sum`.

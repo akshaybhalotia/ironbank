@@ -3,7 +3,7 @@ name: tallybound
 
 x-app: &app
   # Docker gets this image from the registry of GitHub. `docker compose up --build` builds it from this checkout.
-  image: ghcr.io/akshaybhalotia/ironbank:${TALLYBOUND_VERSION:-latest}
+  image: ghcr.io/akshaybhalotia/tallybound:${TALLYBOUND_VERSION:-latest}
   build: .
   restart: unless-stopped
   env_file:

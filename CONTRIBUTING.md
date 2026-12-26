@@ -88,7 +88,7 @@ For a security problem, use [SECURITY.md](./SECURITY.md). Do not open a public i
 ## Contributing Code
 
 1. Get the most recent `main` branch. Make sure that the feature is not in it, or that the bug is not corrected in it.
-2. Look at the [issue tracker](https://github.com/akshaybhalotia/ironbank/issues). Make sure that no other person asked for the same change or made it.
+2. Look at the [issue tracker](https://github.com/akshaybhalotia/tallybound/issues). Make sure that no other person asked for the same change or made it.
 3. Fork the repository!
 4. Make a branch for your feature: `git checkout -b feature/my-new-feature`
 5. Install and run the app on your computer (see [Run project locally](./README.md#run-project-locally)).

@@ -61,7 +61,7 @@ Some notes:
 
 ```sh
 mkdir tallybound && cd tallybound
-curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/main/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/tallybound/main/compose.yaml
 cat > .env <<'END'
 TALLYBOUND_URL=https://tallybound.example.com
 TALLYBOUND_VERSION=1.2.0

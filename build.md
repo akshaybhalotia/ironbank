@@ -2404,10 +2404,10 @@ On 2026-12-26, the owner changed the name of the app from ironbank to Tallybound
   - The labels of the signatures, for example `tallybound/change/v1`. The test vectors in `spec/vectors/` were made again.
 - **The name has a capital T** ("Tallybound") where persons read it: the app, the docs and the user guide. The names in the code (the Python package, the labels, the volumes and the addresses) stay in lowercase.
 - **Not changed:**
-  - The links to the GitHub repository, to GitHub Pages and to the image `ghcr.io/akshaybhalotia/ironbank`. They use the name of the repository, and the repository has the first name.
   - The contexts of the key derivation: `ib_auth_`, `ib_unlck`, `ib_recov`, `ib_copy_` and `ib_home_`.
   - The names of the custom elements, for example `ib-app` and `ib-icon`.
   - `init_prompt.md` and the notes in `tool_spec/`. They do not contain the name.
+- **The repository:** the owner also changed the name of the GitHub repository to `tallybound`. A second PR changed the links to the repository, to GitHub Pages (`https://akshaybhalotia.github.io/tallybound/`) and to the image (`ghcr.io/akshaybhalotia/tallybound`). The previous address of the user guide does not open now. GitHub sends the other previous links to the new repository.
 - **Data:** no copy of the app is in use. Thus the labels and the names changed with no migration. On a computer that ran the stack before, the volume `ironbank_data` stays until you remove it.
 
 ## The logo (as built)
