@@ -110,7 +110,7 @@ const kept = (): boolean => {
 export function top(
   right: TemplateResult | string = location.host
 ): TemplateResult {
-  return html`<div class="solo-top"><a class="mark" href="/">tallybound</a>${typeof right === 'string' ? html`<span class="dim">${right}</span>` : right}</div>`;
+  return html`<div class="solo-top"><a class="mark" href="/"><ib-logo name="mark"></ib-logo>tallybound</a>${typeof right === 'string' ? html`<span class="dim">${right}</span>` : right}</div>`;
 }
 
 /**

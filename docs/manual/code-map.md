@@ -17,7 +17,7 @@ This page tells which folder and which module holds each part of tallybound. Eac
 | --- | --- |
 | `server/` | The Django server: the JSON API, the log of each workspace, push and the background jobs |
 | `client/` | The app, in TypeScript: the engine, the database worker, the service worker and the screens |
-| `user-docs/` | The user guide: one MDX page for each feature, `sidebar.json` (the sequence of the pages) and `favicon.png` |
+| `user-docs/` | The user guide: one MDX page for each feature, `sidebar.json` (the sequence of the pages), `favicon.png` and `logo.svg` |
 | `docs-site/` | The build of the user guide with Starlight ([The user guide](#the-user-guide)) |
 | `docs/manual/` | This manual |
 | `spec/vectors/` | The shared test vectors. They are the contract between the server and the app ([protocol.md, "Formats only devices read"](../../protocol.md#formats-only-devices-read)) |

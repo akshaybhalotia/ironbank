@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-hidden="true">
+  <rect class="lg-cover lg-ink" x="26" y="14" width="68" height="92" rx="10" fill="#F5A300" stroke="#1F1D1A" stroke-width="4"/>
+  <path class="lg-ink" d="M38 14 V106" stroke="#1F1D1A" stroke-width="4"/>
+  <circle class="lg-disc lg-ink" cx="66" cy="44" r="25" fill="#FFFDF9" stroke="#1F1D1A" stroke-width="3"/>
+  <circle class="lg-ink lg-ink-fill" cx="78.50" cy="44.00" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="76.83" cy="50.25" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="72.25" cy="54.83" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="66.00" cy="56.50" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="59.75" cy="54.83" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="55.17" cy="50.25" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="53.50" cy="44.00" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="55.17" cy="37.75" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="59.75" cy="33.17" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="66.00" cy="31.50" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="72.25" cy="33.17" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-ink lg-ink-fill" cx="76.83" cy="37.75" r="4.5" fill="#1F1D1A" stroke="#1F1D1A" stroke-width="6"/>
+  <circle class="lg-seal" cx="78.50" cy="44.00" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="76.83" cy="50.25" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="72.25" cy="54.83" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="66.00" cy="56.50" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="59.75" cy="54.83" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="55.17" cy="50.25" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="53.50" cy="44.00" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="55.17" cy="37.75" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="59.75" cy="33.17" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="66.00" cy="31.50" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="72.25" cy="33.17" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="76.83" cy="37.75" r="4.5" fill="#9E1B14"/>
+  <circle class="lg-seal" cx="66" cy="44" r="12.5" fill="#9E1B14"/>
+  <circle cx="66" cy="44" r="9.5" fill="none" stroke="#FFFFFF" stroke-opacity=".6" stroke-width="2"/>
+  <path class="lg-mark" d="M60.6 39 V49" stroke="#FFFDF9" stroke-width="2.4" stroke-linecap="round"/>
+  <path class="lg-mark" d="M64.2 39 V49" stroke="#FFFDF9" stroke-width="2.4" stroke-linecap="round"/>
+  <path class="lg-mark" d="M67.8 39 V49" stroke="#FFFDF9" stroke-width="2.4" stroke-linecap="round"/>
+  <path class="lg-mark" d="M71.4 39 V49" stroke="#FFFDF9" stroke-width="2.4" stroke-linecap="round"/>
+  <path class="lg-mark" d="M58 47.6 L74 41.1" stroke="#FFFDF9" stroke-width="2.4" stroke-linecap="round"/>
+  <rect class="lg-strap lg-ink" x="16" y="76" width="88" height="14" rx="7" fill="#0395FE" stroke="#1F1D1A" stroke-width="4"/>
+  <circle cx="92" cy="83" r="3.5" fill="#1F1D1A"/>
+</svg>

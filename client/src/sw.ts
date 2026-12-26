@@ -74,6 +74,8 @@ function scope(): Scope {
 }
 const sw = scope();
 const CACHE = `tallybound-${VERSION}`;
+// The icon of each notification: the logo (design.md, The logo).
+const ICON = '/icons/icon-192.png';
 
 /**
  * Get a file from the server, and give it to the app only if it is a file of
@@ -207,6 +209,7 @@ sw.addEventListener('push', e => {
   }
   e.waitUntil(
     sw.registration.showNotification('tallybound', {
+      icon: ICON,
       body: TEXTS[type] ?? GENERAL,
       tag: TEXTS[type] ? type : 'general',
     })
@@ -236,8 +239,12 @@ async function sealed(text: string): Promise<void> {
       }
     ));
   if (read)
-    return sw.registration.showNotification(read.title, {body: read.body});
+    return sw.registration.showNotification(read.title, {
+      body: read.body,
+      icon: ICON,
+    });
   return sw.registration.showNotification('tallybound', {
+    icon: ICON,
     body: read === null ? GENERAL : SEALED,
     tag: read === null ? 'general' : 'sealed',
   });

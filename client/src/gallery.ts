@@ -122,7 +122,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
 // because the page adds their content.
 for (const ex of document.querySelectorAll('.g-ex')) {
   const copy = readers.elementOf(ex.cloneNode(true), HTMLElement);
-  for (const s of copy.querySelectorAll('ib-icon, ib-illustration'))
+  for (const s of copy.querySelectorAll('ib-icon, ib-illustration, ib-logo'))
     s.innerHTML = '';
   const lines = copy.innerHTML.split('\n').filter(l => l.trim());
   const indent = Math.min(...lines.map(l => l.match(/^ */)![0].length));

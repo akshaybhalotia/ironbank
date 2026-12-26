@@ -24,6 +24,7 @@
   --shade: light-dark(rgba(48,38,20,.26), rgba(0,0,0,.6));
   --on-over: light-dark(#FFFFFF, #2B0800);
   --coin: #FFC53D;
+  --seal: light-dark(#9E1B14, #B3261E); /* the wax seal of the logo: darker than all accents, not the --over red */
 
   /* shapes */
   --r-panel: 20px;
