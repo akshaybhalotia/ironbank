@@ -235,7 +235,7 @@ function landing(app: App): TemplateResult {
       <div class="grid">${PROMISES.map(([title, text]) => html`<div><h3>${title}</h3><p>${text}</p></div>`)}</div>
     </section>
     <div class="actions closing">${app.setup.signups_open ? html`<a class="pill" href="/signup">Start your money diary</a>` : nothing}<a class="pill ${app.setup.signups_open ? 'quiet' : ''}" href="/signin">I already have an account</a></div>
-    <p class="foot">This copy of Tallybound runs on ${location.host}, set up by whoever owns that address. <a class="link" href="https://github.com/akshaybhalotia/ironbank">About tallybound</a></p>
+    <p class="foot">This copy of Tallybound runs on ${location.host}, set up by whoever owns that address. <a class="link" href="https://github.com/akshaybhalotia/tallybound">About tallybound</a></p>
   </div>`;
 }
 

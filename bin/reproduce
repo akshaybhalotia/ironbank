@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 nocache=""; compare=""
 while [ $# -gt 0 ]; do case "$1" in --no-cache) nocache=--no-cache ;; --compare) compare=1 ;; *) break ;; esac; shift; done
 platform="${1:-}"
-repo="${TALLYBOUND_REPO:-akshaybhalotia/ironbank}"
+repo="${TALLYBOUND_REPO:-akshaybhalotia/tallybound}"
 version=$(git describe --tags --exact-match 2>/dev/null || echo dev)
 out="${TALLYBOUND_REPRODUCE_DIR:-$(mktemp -d)}"
 mkdir -p "$out/context"

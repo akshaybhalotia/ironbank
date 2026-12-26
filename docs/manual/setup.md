@@ -29,14 +29,14 @@ This page tells how to prepare a computer for work on Tallybound. It also tells 
    ```
 3. If you are not a maintainer, fork the repository and clone your fork:
    ```sh
-   gh repo fork akshaybhalotia/ironbank --clone
+   gh repo fork akshaybhalotia/tallybound --clone
    ```
    If you do not use `gh`, fork on GitHub. Then use `git clone` with the address of your fork.
 4. If you are a maintainer, clone the repository:
    ```sh
-   git clone https://github.com/akshaybhalotia/ironbank.git
+   git clone https://github.com/akshaybhalotia/tallybound.git
    ```
-5. Go to the root of the checkout: `cd ironbank` (the name of the repository).
+5. Go to the root of the checkout: `cd tallybound`.
 6. Install the packages of the app into `client/node_modules`: `bin/npm ci`.
 7. Run the server tests. The first run builds the image `tallybound-build`: `bin/test`.
 8. Run the unit tests of the app: `bin/npm test`.
@@ -64,7 +64,7 @@ This page tells how to prepare a computer for work on Tallybound. It also tells 
 | --- | --- | --- |
 | `tallybound-build` | `bin/run` (when `TARGET` is not set), `bin/test`, `bin/docs`, `bin/e2e`, `bin/device` | The stage `build` of the `Dockerfile` |
 | `tallybound-dev` | `TARGET=dev bin/run`, `bin/lint` | The stage `dev`: the stage `build` and the tools of the checks |
-| `ghcr.io/akshaybhalotia/ironbank:latest`, built on this computer | `docker compose up -d --build` | The stage `runtime`: the image of a release |
+| `ghcr.io/akshaybhalotia/tallybound:latest`, built on this computer | `docker compose up -d --build` | The stage `runtime`: the image of a release |
 | `dhi.io/node:26-dev` | `bin/npm`, and the scripts that use it | A pull from `dhi.io` |
 | `dhi.io/valkey` | `bin/test`, and the stack of `compose.yaml` | A pull from `dhi.io`, at the digest in `compose.yaml` |
 | `mcr.microsoft.com/playwright:v<version>-noble` | `bin/e2e`, `bin/device browser` | A pull from the registry of Microsoft. The version is the version of `@playwright/test` in `client/package.json` |
@@ -141,7 +141,7 @@ The tests on a real iPhone are optional. They must have a Mac, a USB cable, two 
 8. If you do not keep the local backup copy of the stack, remove the folder `backups` at the root of the checkout.
 9. Remove the images that the scripts built:
    ```sh
-   docker image rm tallybound-build tallybound-dev ghcr.io/akshaybhalotia/ironbank:latest
+   docker image rm tallybound-build tallybound-dev ghcr.io/akshaybhalotia/tallybound:latest
    ```
 10. To get more space, remove the images that the scripts pulled. The next test run pulls them again. Find them with `docker images`.
 11. Remove the build cache of Docker: `docker builder prune`.

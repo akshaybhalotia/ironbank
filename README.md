@@ -6,9 +6,9 @@
   A self-hosted app for the money of a household, with end-to-end encryption: accounts, budgets and the division of expenses.
   <br />
   <br />
-  <a href="https://github.com/akshaybhalotia/ironbank/issues">Report Bug</a>
+  <a href="https://github.com/akshaybhalotia/tallybound/issues">Report Bug</a>
   ·
-  <a href="https://github.com/akshaybhalotia/ironbank/issues">Request Feature</a>
+  <a href="https://github.com/akshaybhalotia/tallybound/issues">Request Feature</a>
   <br />
   <br />
 
@@ -66,7 +66,7 @@ You run Tallybound on a server that you control. The devices of its members encr
 - [`todo.md`](./todo.md): the work that we keep for a subsequent time, by our decision.
 - [`build.md`](./build.md): the decisions and the changes that we made during the build.
 - [`docs/manual/`](./docs/manual/README.md): the developer manual. It gives the procedures to build, test, keep, extend and examine Tallybound.
-- [The user guide](https://akshaybhalotia.github.io/ironbank/): how to use each feature, for the persons who use the app. Each copy of Tallybound also has the guide of its own version, at `/docs/`. The source is in [`user-docs/`](./user-docs/).
+- [The user guide](https://akshaybhalotia.github.io/tallybound/): how to use each feature, for the persons who use the app. Each copy of Tallybound also has the guide of its own version, at `/docs/`. The source is in [`user-docs/`](./user-docs/).
 
 ### Built With
 
@@ -96,7 +96,7 @@ You run Tallybound on a server that you control. The devices of its members encr
 
 ```sh
 mkdir tallybound && cd tallybound
-curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/main/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/tallybound/main/compose.yaml
 echo "TALLYBOUND_URL=https://tallybound.example.com" > .env   # your address; see Settings
 docker compose up -d
 ```
@@ -200,8 +200,8 @@ When you are signed out, it gives the response 401. `/api/v1/health` is open to 
 **Checking a release's image.** GitHub Actions builds the images of each release from the tagged commit (`.github/workflows/release.yml`). Each image has signed attestations: the system that built it, the commit that it came from, and an SBOM of its contents. To do a check of an image, use the GitHub CLI:
 
 ```sh
-gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:1.4.0 --repo akshaybhalotia/ironbank
-docker buildx imagetools inspect ghcr.io/akshaybhalotia/ironbank:1.4.0   # its digest
+gh attestation verify oci://ghcr.io/akshaybhalotia/tallybound:1.4.0 --repo akshaybhalotia/tallybound
+docker buildx imagetools inspect ghcr.io/akshaybhalotia/tallybound:1.4.0   # its digest
 ```
 
 **Rebuilding it yourself.** The same commit builds the same image:
@@ -228,7 +228,7 @@ The script builds only from the committed files, as the release does. It prints 
 Tallybound encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:
 
 - **The service worker of each release contains the SHA-256 of each file that the app loads.** It refuses all files that do not agree with their hashes. Thus the service worker refuses a changed file, and the app does not run it. As a result, the hash of the worker identifies the full version.
-- **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its item in the list. GitHub Pages serves the list, with the user guide ([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)).
+- **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/tallybound/releases.json), with a signed attestation of its item in the list. GitHub Pages serves the list, with the user guide ([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)).
 - **When a new version is installed but not in use,** the version that you run finds its worker in the list:
   - **A published release:** the app shows "Tallybound 1.4.0 is ready, a published release.", and Reload.
   - **Not a release:** the app shows a warning, "This update is not a published Tallybound release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
@@ -277,7 +277,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 
 ## Versioning
 
-We use [SemVer](https://semver.org/) for the version numbers. For the available versions, refer to the [tags on this repository](https://github.com/akshaybhalotia/ironbank/tags). The [CHANGELOG](./CHANGELOG.md) lists the changes. [RELEASING.md](./RELEASING.md) tells maintainers how to make a release.
+We use [SemVer](https://semver.org/) for the version numbers. For the available versions, refer to the [tags on this repository](https://github.com/akshaybhalotia/tallybound/tags). The [CHANGELOG](./CHANGELOG.md) lists the changes. [RELEASING.md](./RELEASING.md) tells maintainers how to make a release.
 
 <!-- ROADMAP -->
 
@@ -292,7 +292,7 @@ The sequence of the build:
 6. Views, analysis, exports and the SQL console.
 7. Snapshots: a new device starts from a saved copy, and does not apply all the changes again.
 
-[`todo.md`](./todo.md) gives the work that comes after v1. Also, refer to the [open issues](https://github.com/akshaybhalotia/ironbank/issues).
+[`todo.md`](./todo.md) gives the work that comes after v1. Also, refer to the [open issues](https://github.com/akshaybhalotia/tallybound/issues).
 
 <!-- CONTRIBUTING -->
 

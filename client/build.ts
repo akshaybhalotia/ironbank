@@ -18,7 +18,7 @@ const listSetting =
   process.env.TALLYBOUND_RELEASE_LIST ||
   (gallery
     ? 'https://releases.example.test/releases.json'
-    : 'https://akshaybhalotia.github.io/ironbank/releases.json');
+    : 'https://akshaybhalotia.github.io/tallybound/releases.json');
 const releaseList = listSetting === 'off' ? '' : listSetting;
 
 // Icons (from Lucide, and our own) and illustrations go into the code as text

@@ -134,7 +134,7 @@ The source of GitHub Pages is "GitHub Actions". The `gh-pages` branch only holds
 **Before you start:** the tags of the repository (`git fetch --tags`), and Docker with a sign-in to `dhi.io`.
 
 **Steps:**
-1. Build the site into a folder that git does not track: `python3 -I .github/scripts/build_pages.py --repo akshaybhalotia/ironbank --out <site> --cache <cache>`.
+1. Build the site into a folder that git does not track: `python3 -I .github/scripts/build_pages.py --repo akshaybhalotia/tallybound --out <site> --cache <cache>`.
 2. Read the last lines. They give the versions, the target of the root page and the number of releases in the list.
 3. Look at `<site>/versions.json` and `<site>/index.html`.
 4. To see the pages, serve the folder at the path of the repository. For example, make the folder `<root>/tallybound/`, copy `<site>` into it, and run `python3 -m http.server -d <root> 8001`. Then open `http://localhost:8001/tallybound/`.

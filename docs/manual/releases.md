@@ -90,14 +90,14 @@ Do these items one time, before the first tag:
 
 **Steps:**
 1. Do the checks in [RELEASING.md, "Check the release"](../../RELEASING.md#check-the-release).
-2. On the test machine, download `compose.yaml` from the tag: `curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/v<version>/compose.yaml`.
+2. On the test machine, download `compose.yaml` from the tag: `curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/tallybound/v<version>/compose.yaml`.
 3. Set `TALLYBOUND_VERSION=<version>` in `.env`. Then start it: `docker compose up -d`.
 4. Do the checks in [DEPLOYING.md, "Check that it works"](../../DEPLOYING.md#check-that-it-works).
 5. Sign in. Then open `/api/v1/status` in the same browser.
 6. On the device, wait until the app tells you about the new version. Then read the text of the update.
 7. Open the About part of Settings on the device. Read how the app did a check of this version.
 8. Monitor the workflow `Pages`, which starts when the release workflow stops: `gh run watch "$(gh run list -w Pages -L 1 --json databaseId --jq '.[0].databaseId')"`.
-9. Open `https://akshaybhalotia.github.io/ironbank/`. Make sure that the version menu has `v<version> (newest)`, and that the root page goes to `v<version>/`.
+9. Open `https://akshaybhalotia.github.io/tallybound/`. Make sure that the version menu has `v<version> (newest)`, and that the root page goes to `v<version>/`.
 10. Deploy the release to the servers that you run ([DEPLOYING.md, "Update to a new release"](../../DEPLOYING.md#update-to-a-new-release)).
 
 **Result:**
@@ -109,7 +109,7 @@ Do these items one time, before the first tag:
 
 **If it fails:**
 - **The device tells that the update is not a published release:** the `list` job failed, or the workflow `Pages` did not publish the new list. See [RELEASING.md, "If a step fails"](../../RELEASING.md#if-a-step-fails). To publish the site again, run `gh workflow run pages.yml`.
-- **The device tells that it could not do the check:** the device cannot get `releases.json`. Open the list in a browser. If it does not open, make sure that GitHub Pages is on with the source "GitHub Actions": `gh api repos/akshaybhalotia/ironbank/pages --jq .build_type` must show `workflow`.
+- **The device tells that it could not do the check:** the device cannot get `releases.json`. Open the list in a browser. If it does not open, make sure that GitHub Pages is on with the source "GitHub Actions": `gh api repos/akshaybhalotia/tallybound/pages --jq .build_type` must show `workflow`.
 - **The site has no folder for the new tag:** the workflow `Pages` failed, or it did not start. Read its log. Then run `gh workflow run pages.yml` ([Work on the docs, "The user guide on GitHub Pages"](docs-work.md#the-user-guide-on-github-pages)).
 - **`bin/reproduce --compare` tells "Different contents.":** the release is not reproducible. Find the cause with [Dependencies and images, "Reproducible builds"](dependencies.md#reproducible-builds). Then release a patch.
 - **The test server does not start:** see [Operate a server, "A database that does not start"](operations.md#a-database-that-does-not-start). If the release has the bug, see [Leaks, vulnerabilities and attacks, "A bad release"](security-response.md#a-bad-release).

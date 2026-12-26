@@ -19,7 +19,7 @@ tells you what to do if a step fails. [DEPLOYING.md](./DEPLOYING.md) tells serve
 A release is a signed tag `vX.Y.Z` on a commit of `main`. When you push the tag, the workflow
 `.github/workflows/release.yml` publishes:
 
-- **The images:** `ghcr.io/akshaybhalotia/ironbank:X.Y.Z` and `:latest`, for amd64 and arm64.
+- **The images:** `ghcr.io/akshaybhalotia/tallybound:X.Y.Z` and `:latest`, for amd64 and arm64.
 - **Signed attestations:** what built each image and from which commit, and an SBOM (SPDX) of the contents of each
   image.
 - **The entry in the list of releases:** `releases.json` on the `gh-pages` branch. Each device compares a waiting
@@ -60,7 +60,7 @@ Do these steps one time:
    - **Make the image public:** open the package `tallybound` on GitHub (the profile's Packages tab). Then open Package
      settings. Make sure that the package has a link to the repository. Make sure that its visibility is public. A new
      package can start as private. If it is private, no person can pull it.
-   - **Make sure that the list has the release:** `https://akshaybhalotia.github.io/ironbank/releases.json` must
+   - **Make sure that the list has the release:** `https://akshaybhalotia.github.io/tallybound/releases.json` must
      list it. The release workflow made the `gh-pages` branch, and the Pages workflow copied the list from it.
 
 ## Make a release
@@ -96,7 +96,7 @@ Do these steps one time:
 
 ## The public site
 
-GitHub Pages serves `https://akshaybhalotia.github.io/ironbank/`. The workflow `.github/workflows/pages.yml` builds
+GitHub Pages serves `https://akshaybhalotia.github.io/tallybound/`. The workflow `.github/workflows/pages.yml` builds
 it, and the source of Pages is "GitHub Actions". The site has these items:
 
 - **The user guide of each release,** in the folder `vX.Y.Z/`. Each tag builds from its own commit, with the stage
@@ -116,10 +116,10 @@ links to the root of this site.
 ## Check the release
 
 ```sh
-gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:1.3.0 --repo akshaybhalotia/ironbank
-docker buildx imagetools inspect ghcr.io/akshaybhalotia/ironbank:1.3.0   # the two platforms
-curl -fsS https://akshaybhalotia.github.io/ironbank/releases.json        # the new entry
-curl -fsS https://akshaybhalotia.github.io/ironbank/versions.json        # the new version, as "latest"
+gh attestation verify oci://ghcr.io/akshaybhalotia/tallybound:1.3.0 --repo akshaybhalotia/tallybound
+docker buildx imagetools inspect ghcr.io/akshaybhalotia/tallybound:1.3.0   # the two platforms
+curl -fsS https://akshaybhalotia.github.io/tallybound/releases.json        # the new entry
+curl -fsS https://akshaybhalotia.github.io/tallybound/versions.json        # the new version, as "latest"
 git checkout v1.3.0 && bin/reproduce --compare                          # the same digests from the source
 ```
 
