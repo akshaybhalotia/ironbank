@@ -78,7 +78,7 @@ jobs:
         run: grep -E '^(Python|TypeScript|Text):' docs.txt >> "$GITHUB_STEP_SUMMARY"
 
   boot:
-    # Build the real runtime image and start all the containers, as a person who hosts ironbank does.
+    # Build the real runtime image and start all the containers, as a person who hosts tallybound does.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -89,9 +89,9 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Start the stack
         env:
-          IRONBANK_BACKUP_DIR: ${{ runner.temp }}/backups
+          TALLYBOUND_BACKUP_DIR: ${{ runner.temp }}/backups
         run: |
-          mkdir -p "$IRONBANK_BACKUP_DIR" && sudo chown 65532:65532 "$IRONBANK_BACKUP_DIR"
+          mkdir -p "$TALLYBOUND_BACKUP_DIR" && sudo chown 65532:65532 "$TALLYBOUND_BACKUP_DIR"
           docker compose up -d --build --wait --wait-timeout 180
       - name: Make sure that the app sends responses
         run: |
@@ -106,13 +106,13 @@ jobs:
           curl -fsS -o /dev/null "http://127.0.0.1:3000/assets/$font"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/gallery/)" = 404  # the image does not contain the gallery
           # The user guide, in its sandbox, with its search index.
-          curl -fsS -D docs-headers.txt http://127.0.0.1:3000/docs/ | grep -q 'ironbank user guide'
+          curl -fsS -D docs-headers.txt http://127.0.0.1:3000/docs/ | grep -q 'tallybound user guide'
           grep -qi "content-security-policy: sandbox allow-scripts;" docs-headers.txt
           curl -fsS -o /dev/null http://127.0.0.1:3000/docs/pagefind/pagefind.js
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/docs/no-such-page/)" = 404
           docker compose logs web | grep -q '"replicating to"' || { echo "Litestream does not copy the database to a replica"; exit 1; }
           # The published port of Docker sends requests to the app from its gateway. By default, the app trusts the gateway to name the client.
-          docker network inspect ironbank_default -f 'gateway: {{range .IPAM.Config}}{{.Gateway}}{{end}}'
+          docker network inspect tallybound_default -f 'gateway: {{range .IPAM.Config}}{{.Gateway}}{{end}}'
           curl -fsS -H 'X-Forwarded-For: 203.0.113.9' http://127.0.0.1:3000/api/v1/health
           docker compose logs web | grep -q '203.0.113.9' || { echo "The app does not trust the X-Forwarded-For header of the proxy"; exit 1; }
       - if: failure()
@@ -133,8 +133,8 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - name: Build two times and compare
         run: |
-          first=$(IRONBANK_REPRODUCE_DIR="$RUNNER_TEMP/first" bin/reproduce)
-          again=$(IRONBANK_REPRODUCE_DIR="$RUNNER_TEMP/again" bin/reproduce --no-cache)
+          first=$(TALLYBOUND_REPRODUCE_DIR="$RUNNER_TEMP/first" bin/reproduce)
+          again=$(TALLYBOUND_REPRODUCE_DIR="$RUNNER_TEMP/again" bin/reproduce --no-cache)
           echo "first: $first"; echo "again: $again"
           [ "$first" = "$again" ] || { python3 .github/scripts/compare_images.py "$RUNNER_TEMP/first/image.tar" "$RUNNER_TEMP/again/image.tar"; exit 1; }
 

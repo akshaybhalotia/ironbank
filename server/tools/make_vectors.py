@@ -17,7 +17,7 @@ from pathlib import Path
 
 from nacl import bindings, public, signing
 
-from ironbank import wire
+from tallybound import wire
 
 OUT = Path(__file__).resolve().parents[2] / "spec" / "vectors" / "wire-v1.json"
 
@@ -43,7 +43,7 @@ def seed(n: int) -> bytes:
 def main():
     """Calculate all the vectors and write them to ``OUT``."""
     vectors = {
-        "format": "ironbank wire vectors v1",
+        "format": "tallybound wire vectors v1",
         "note": "All byte strings are hex. Labels are ASCII.",
     }
 
@@ -251,8 +251,8 @@ def client_formats():
     }
 
     for name, key, label in (
-        ("umk_by_password", password_key, b"ironbank/umk-by-password/v1"),
-        ("umk_by_recovery", recovery_key, b"ironbank/umk-by-recovery/v1"),
+        ("umk_by_password", password_key, b"tallybound/umk-by-password/v1"),
+        ("umk_by_recovery", recovery_key, b"tallybound/umk-by-recovery/v1"),
     ):
         ad = label + user_id
         out[name] = {
@@ -271,7 +271,7 @@ def client_formats():
         "notify_sk": seed(26),
         "recovery_code": seed(27)[:20],
     }
-    plain, ad = wire.encode(bundle_fields), b"ironbank/key-bundle/v1" + user_id
+    plain, ad = wire.encode(bundle_fields), b"tallybound/key-bundle/v1" + user_id
     out["key_bundle"] = {
         "user_id": h(user_id),
         "umk": h(umk),
@@ -285,7 +285,7 @@ def client_formats():
     }
 
     role_id, role_name = bytes.fromhex("66" * 16), "Bill payer"
-    ad = b"ironbank/role-name/v1" + workspace_id + role_id
+    ad = b"tallybound/role-name/v1" + workspace_id + role_id
     out["role_name_box"] = {
         "workspace_id": h(workspace_id),
         "role_id": h(role_id),

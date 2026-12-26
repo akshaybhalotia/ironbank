@@ -19,10 +19,10 @@ from nacl import hashlib as nacl_hashlib
 from accounts.devices import current_device
 from accounts.models import Device
 from accounts.views import recently_reauthed, require_recent_reauth
-from ironbank import live, wire
-from ironbank.http import ApiError, api, error_response, field, from_ms
 from push import alerts
 from push.models import drop_alerts
+from tallybound import live, wire
+from tallybound.http import ApiError, api, error_response, field, from_ms
 
 from . import log as wslog
 from . import projection
@@ -60,7 +60,7 @@ def _membership(request, workspace_id) -> Membership:
         raise ApiError(
             404,
             "not_found",
-            "ironbank cannot find this workspace, or you are not a member of it.",
+            "tallybound cannot find this workspace, or you are not a member of it.",
         )
     return m
 
@@ -661,11 +661,11 @@ def snapshots(request, workspace_id):
         }
     try:
         seq, epoch = (
-            int(request.headers["X-Ironbank-Seq"]),
-            int(request.headers["X-Ironbank-Epoch"]),
+            int(request.headers["X-Tallybound-Seq"]),
+            int(request.headers["X-Tallybound-Epoch"]),
         )
-        device_id = uuid.UUID(request.headers["X-Ironbank-Device"])
-        signature = wire.b64d(request.headers["X-Ironbank-Signature"])
+        device_id = uuid.UUID(request.headers["X-Tallybound-Device"])
+        signature = wire.b64d(request.headers["X-Tallybound-Signature"])
     except (KeyError, ValueError, wire.WireError) as err:
         raise ApiError(
             400, "bad_snapshot", "the snapshot headers are missing or not correct"

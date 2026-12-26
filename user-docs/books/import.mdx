@@ -1,22 +1,22 @@
 ---
 title: "Import"
-description: "How to add many entries at one time from a bank statement or from the ironbank template."
+description: "How to add many entries at one time from a bank statement or from the tallybound template."
 ---
 
-An import adds many entries from one CSV file. The file can be a statement from your bank, or the ironbank template. Use an import to record a month of spends from a statement, or to move your records from a different app.
+An import adds many entries from one CSV file. The file can be a statement from your bank, or the tallybound template. Use an import to record a month of spends from a statement, or to move your records from a different app.
 
 ## How it works
 
-- **The file stays on your device.** ironbank reads the file on this device and does not keep it. Only the entries go into the workspace.
-- **Two types of file.** A bank's file is for one account. The ironbank template can be for one account or for many accounts.
-- **You tell ironbank which column is which.** For a bank's file, you tell ironbank the column of the date, the amounts and the note. ironbank keeps this choice for the account, and each member of the workspace can use it. The next file from the same bank goes faster.
-- **You check each row before the save.** ironbank shows each row with its kind and its budget head. You can change a row or skip it.
+- **The file stays on your device.** tallybound reads the file on this device and does not keep it. Only the entries go into the workspace.
+- **Two types of file.** A bank's file is for one account. The tallybound template can be for one account or for many accounts.
+- **You tell tallybound which column is which.** For a bank's file, you tell tallybound the column of the date, the amounts and the note. tallybound keeps this choice for the account, and each member of the workspace can use it. The next file from the same bank goes faster.
+- **You check each row before the save.** tallybound shows each row with its kind and its budget head. You can change a row or skip it.
 - **An import needs a connection.** The device sends the entries in groups. If the connection stops, the saved part stays and the rest waits on the device.
 - **The Log shows one row for each import.** An earner can undo an import from that row.
 
 ### What the template holds
 
-Tap **Download the template** to get the file `ironbank-template.csv`. It has these columns:
+Tap **Download the template** to get the file `tallybound-template.csv`. It has these columns:
 
 | Column | What to put in it |
 | --- | --- |
@@ -30,48 +30,48 @@ Tap **Download the template** to get the file `ironbank-template.csv`. It has th
 
 The template has sample rows. Replace them with your own rows before the import.
 
-### How ironbank reads a bank's file
+### How tallybound reads a bank's file
 
-- **The table.** Banks put lines above and below the table, for example the account number and the totals. ironbank finds the header row and reads only the rows of the table.
+- **The table.** Banks put lines above and below the table, for example the account number and the totals. tallybound finds the header row and reads only the rows of the table.
 - **The separator.** The separator of the cells can be a comma, a semicolon or a tab.
 - **The amounts.** A bank's file gives the amounts in one of three layouts:
   - **Out and in**: one column for money out and one column for money in.
   - **Signed**: one column, with a minus sign for money out.
   - **Dr/Cr beside it**: one column for the amount, and one column that says Dr (money out) or Cr (money in).
-- **Marks in amounts.** An amount in parentheses, for example (1,234.50), or with "Dr" after it, is money out. ironbank ignores the currency marks Rs, INR, USD, EUR, GBP, AED, SGD, $, €, £ and ₹.
-- **The currency.** If the amounts show a currency that is not the currency of the account, ironbank stops the import.
-- **Dates.** A date can have the day first, the month first or the year first. A date can have the name of a month, for example 3 Apr 2026. A year of two digits is in the 2000s. ironbank ignores a time after the date.
-- **Lines that are not entries.** A line with no date, no amount or an amount of zero is not an entry. A line for an account that you did not pick is also not an entry. The check step tells you how many lines ironbank leaves out.
-- **Long notes.** ironbank keeps the first 200 characters of a note.
+- **Marks in amounts.** An amount in parentheses, for example (1,234.50), or with "Dr" after it, is money out. tallybound ignores the currency marks Rs, INR, USD, EUR, GBP, AED, SGD, $, €, £ and ₹.
+- **The currency.** If the amounts show a currency that is not the currency of the account, tallybound stops the import.
+- **Dates.** A date can have the day first, the month first or the year first. A date can have the name of a month, for example 3 Apr 2026. A year of two digits is in the 2000s. tallybound ignores a time after the date.
+- **Lines that are not entries.** A line with no date, no amount or an amount of zero is not an entry. A line for an account that you did not pick is also not an entry. The check step tells you how many lines tallybound leaves out.
+- **Long notes.** tallybound keeps the first 200 characters of a note.
 
 ### Kinds and budget heads
 
 - If the template gives a kind, the row keeps that kind.
 - If a row has no kind, money out becomes a spend and money in becomes income. The kind of this income is "Other", and the income is yours.
 - A refund with a minus sign in the template becomes a spend.
-- The budget head comes from the `head` column of the template. If there is no head, ironbank uses the head of your last spend with the same note. The head must be in the currency of the account.
+- The budget head comes from the `head` column of the template. If there is no head, tallybound uses the head of your last spend with the same note. The head must be in the currency of the account.
 - A spend can have no budget head. It then shows "no budget head yet", and it is not on a budget head until you give it one. See [Give heads to imported spends](#give-heads-to-imported-spends).
 - A refund must have a budget head.
 
 ### Rows that start as skipped
 
-ironbank skips some rows at the start. You can keep them on the check step.
+tallybound skips some rows at the start. You can keep them on the check step.
 
 - **A possible duplicate.** A different entry or an earlier row of the file has the same account and the same amount, 3 days apart or less.
 - **A row before the account starts.** The account has a start day, and an entry cannot be before it.
 - **A row with a date in the future.**
 
-### Transfers that ironbank joins
+### Transfers that tallybound joins
 
-Money that goes from one of your accounts into a different account shows on two statements. ironbank finds these pairs, and offers each pair as one transfer.
+Money that goes from one of your accounts into a different account shows on two statements. tallybound finds these pairs, and offers each pair as one transfer.
 
 - The money out and the money in have the same amount, and they are 5 days apart or less.
 - The two accounts are different, and they have the same currency.
 - One half can be in this import. The other half can be in this import, or it can be an imported spend or income that nobody changed after its import.
-- ironbank joins each row one time only, with the nearest date.
+- tallybound joins each row one time only, with the nearest date.
 - A row that the template marks as a spend, a refund or income does not join.
 
-When ironbank joins a row with an earlier imported spend or income, the transfer replaces that entry.
+When tallybound joins a row with an earlier imported spend or income, the transfer replaces that entry.
 
 ## Who can do this
 
@@ -79,7 +79,7 @@ When ironbank joins a row with an earlier imported spend or income, the transfer
 - **Save the columns of a bank's file for an account:** earners and spenders.
 - **Undo an import:** earners only.
 - **Give heads to imported spends:** members whose role can change spends.
-- The check step offers only the kinds that your role can add. If your role cannot add income, rows of money in can only join as transfers. If your role cannot add transfers, ironbank does not join rows.
+- The check step offers only the kinds that your role can add. If your role cannot add income, rows of money in can only join as transfers. If your role cannot add transfers, tallybound does not join rows.
 - To join a row with an earlier imported entry, your role must let you delete that type of entry.
 
 Roles are on [Members and roles](/people/members-and-roles).
@@ -101,7 +101,7 @@ Roles are on [Members and roles](/people/members-and-roles).
 11. Check the rows. See [Check the rows](#check-the-rows).
 12. Tap **Save** with the number of entries, for example **Save 42 entries**.
 
-The list of date formats shows only the formats that fit all the dates in the column. Each format shows a date of the file and the date that it gives, for example "03/04/26 is 3 Apr". The next time you import a file for this account, ironbank uses the same columns if the file has them.
+The list of date formats shows only the formats that fit all the dates in the column. Each format shows a date of the file and the date that it gives, for example "03/04/26 is 3 Apr". The next time you import a file for this account, tallybound uses the same columns if the file has them.
 
 ### Import the template
 
@@ -120,7 +120,7 @@ The template goes directly to the check step.
 The title of the check step is "[n] rows from [account]", or "[n] rows from [n] accounts".
 
 1. To add tags to each row, type them in **Tag every row with**. Put a comma between the tags.
-2. Read each row. The row shows the note (or "No note"), the date and what ironbank does with the row.
+2. Read each row. The row shows the note (or "No note"), the date and what tallybound does with the row.
 3. To change a row, tap it.
 4. For a pair, set **Join as one transfer** on or off.
 5. For money in, pick **Income** or **Refund** in **Kind**.
@@ -128,7 +128,7 @@ The title of the check step is "[n] rows from [account]", or "[n] rows from [n] 
 7. To leave a row out, set **Keep this row** off. To keep a skipped row, set it on.
 8. Tap **Save** with the number of entries. Or, tap **Cancel** to stop without a save.
 
-Each row tells what ironbank does with it:
+Each row tells what tallybound does with it:
 
 | Text on the row | What it tells |
 | --- | --- |
@@ -142,11 +142,11 @@ Each row tells what ironbank does with it:
 | "Before [account] starts ([date]). Skipped." | The row is before the start of the account. |
 | "Dated in the future. Skipped." | The date is after today. |
 
-While ironbank saves, the sheet shows "Saving [n] entries…".
+While tallybound saves, the sheet shows "Saving [n] entries…".
 
 ### Resume an import that stopped
 
-If the connection stops before the save is complete, ironbank shows "The import stopped" with the text "The connection stopped before the end. The saved part stays, and the rest waits on this device. Resume continues, and does not save an entry two times."
+If the connection stops before the save is complete, tallybound shows "The import stopped" with the text "The connection stopped before the end. The saved part stays, and the rest waits on this device. Resume continues, and does not save an entry two times."
 
 1. Tap **Resume**. Or, tap **Later**.
 2. If you tapped **Later**, go to the Log. The Log shows "Saved [n] of [n] rows."
@@ -181,7 +181,7 @@ The sheet shows up to 6 recent budget heads, and only heads in the currency of t
 - An import is not for loans or closed accounts. To record payments on a loan, use [EMIs](/books/emis).
 - Imported tags work like other [tags](/log/tags).
 - To find the entries of an import, filter the [Log](/log/the-log) by **Imports**.
-- An imported entry has an amount only in the currency of its account. Income on an account that is not in the [main currency](/books/accounts) must have its amount in the main currency. Thus, ironbank does not import it.
+- An imported entry has an amount only in the currency of its account. Income on an account that is not in the [main currency](/books/accounts) must have its amount in the main currency. Thus, tallybound does not import it.
 - After an import, use [Reconcile](/books/reconcile) to compare the account with the statement.
 
 ## Limits
@@ -201,15 +201,15 @@ The sheet shows up to 6 recent budget heads, and only heads in the currency of t
 ## Questions
 
 <details>
-<summary>{"Does ironbank keep my bank statement?"}</summary>
+<summary>{"Does tallybound keep my bank statement?"}</summary>
 
-  No. ironbank reads the file on your device and does not keep it. Only the entries that you save go into the workspace.
+  No. tallybound reads the file on your device and does not keep it. Only the entries that you save go into the workspace.
 
 </details>
 <details>
 <summary>{"What do I do if the app shows \"This file has no rows to read. Is it a CSV?\""}</summary>
 
-  ironbank did not find a table in the file. Save the statement from your bank as a CSV file. Then pick that file again. A PDF or a spreadsheet file does not work.
+  tallybound did not find a table in the file. Save the statement from your bank as a CSV file. Then pick that file again. A PDF or a spreadsheet file does not work.
 
 </details>
 <details>
@@ -225,15 +225,15 @@ The sheet shows up to 6 recent budget heads, and only heads in the currency of t
 
 </details>
 <details>
-<summary>{"Why does ironbank say that the file is in a different currency?"}</summary>
+<summary>{"Why does tallybound say that the file is in a different currency?"}</summary>
 
   The app shows "This file's amounts look like [currency]. [account] is in [currency]." The amounts in the file show a currency that is not the currency of the account. Pick the correct account, or pick the correct file.
 
 </details>
 <details>
-<summary>{"Why can ironbank not read the dates?"}</summary>
+<summary>{"Why can tallybound not read the dates?"}</summary>
 
-  The app shows "ironbank cannot read this column's dates as dates." The column that you picked for **Date** has no dates that ironbank can read. Pick a different column. A date must have a day, a month and a year.
+  The app shows "tallybound cannot read this column's dates as dates." The column that you picked for **Date** has no dates that tallybound can read. Pick a different column. A date must have a day, a month and a year.
 
 </details>
 <details>
@@ -272,13 +272,13 @@ The sheet shows up to 6 recent budget heads, and only heads in the currency of t
 <details>
 <summary>{"What do I do if the app shows \"You cannot save the transfer on [date] ([code]). Save its rows apart instead\"?"}</summary>
 
-  One of the joined transfers is not correct. ironbank saved nothing. Tap the row of that date, and set **Join as one transfer** off. Then save again.
+  One of the joined transfers is not correct. tallybound saved nothing. Tap the row of that date, and set **Join as one transfer** off. Then save again.
 
 </details>
 <details>
 <summary>{"Why does the check step say that some tags are not added?"}</summary>
 
-  An entry can have 30 tags. The check step tells you how many tags are past this limit. ironbank does not add those tags.
+  An entry can have 30 tags. The check step tells you how many tags are past this limit. tallybound does not add those tags.
 
 </details>
 <details>

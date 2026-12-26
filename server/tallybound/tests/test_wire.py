@@ -13,7 +13,7 @@ from django.test import SimpleTestCase
 from nacl import bindings, public, signing
 from nacl.exceptions import CryptoError
 
-from ironbank import wire
+from tallybound import wire
 
 VECTORS = json.loads(
     (

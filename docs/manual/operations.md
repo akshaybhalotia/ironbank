@@ -1,6 +1,6 @@
 # Operate a server
 
-This page is for the person who runs an ironbank server. It tells how to keep the server in operation, how to make sure that the backup works, and how to restore it. It also tells what to do for the usual problems, and how to help a person who cannot open their data. [DEPLOYING.md](../../DEPLOYING.md) gives the first start, the update and the move to a new machine. The [README](../../README.md#settings) gives each setting. This page does not repeat them.
+This page is for the person who runs a tallybound server. It tells how to keep the server in operation, how to make sure that the backup works, and how to restore it. It also tells what to do for the usual problems, and how to help a person who cannot open their data. [DEPLOYING.md](../../DEPLOYING.md) gives the first start, the update and the move to a new machine. The [README](../../README.md#settings) gives each setting. This page does not repeat them.
 
 - [Run a server](#run-a-server)
 - [Backups](#backups)
@@ -8,7 +8,7 @@ This page is for the person who runs an ironbank server. It tells how to keep th
 - [Problems on the server](#problems-on-the-server)
 - [Help a person](#help-a-person)
 
-In the commands, `<data folder>` is the folder on the host that `IRONBANK_DATA_PATH` names. In the containers, the data folder is always `/data`. If you use the default Docker volume `ironbank_data`, use the commands for the volume.
+In the commands, `<data folder>` is the folder on the host that `TALLYBOUND_DATA_PATH` names. In the containers, the data folder is always `/data`. If you use the default Docker volume `tallybound_data`, use the commands for the volume.
 
 ## Run a server
 
@@ -18,18 +18,18 @@ In the commands, `<data folder>` is the folder on the host that `IRONBANK_DATA_P
 
 | Service | What it runs | Its data |
 | --- | --- | --- |
-| `web` | `python3 -m ironbank.serve` (the `CMD` of the `Dockerfile`): the migrations, then Litestream, which runs the web server (uvicorn) as its child process | The database `/data/ironbank.sqlite3`, the folder `/data/secrets`, the file `/data/litestream.yml`, and the backup copy in `/backup` |
-| `worker` | `celery -A ironbank worker --beat`: the background jobs, and the scheduler of the periodic jobs | The same database. The scheduler keeps its state in `/data/celerybeat-schedule` |
+| `web` | `python3 -m tallybound.serve` (the `CMD` of the `Dockerfile`): the migrations, then Litestream, which runs the web server (uvicorn) as its child process | The database `/data/tallybound.sqlite3`, the folder `/data/secrets`, the file `/data/litestream.yml`, and the backup copy in `/backup` |
+| `worker` | `celery -A tallybound worker --beat`: the background jobs, and the scheduler of the periodic jobs | The same database. The scheduler keeps its state in `/data/celerybeat-schedule` |
 | `redis` | Valkey: the queue of the jobs, the cache and the messages of the live updates | None. `compose.yaml` turns off the save to disk (`--save ""` and `--appendonly no`) |
 
-When the `web` service starts, the function `serve` in [`server/ironbank/serve.py`](../../server/ironbank/serve.py) does these steps:
+When the `web` service starts, the function `serve` in [`server/tallybound/serve.py`](../../server/tallybound/serve.py) does these steps:
 1. It records the start and does the migrations (`migrate`). Then it records the version for `/api/v1/status`.
 2. It writes a warning if `WEB_CONCURRENCY` or `CELERY_WORKER_CONCURRENCY` is more than the number of CPU cores.
-3. It writes `/data/litestream.yml` (the function `litestream_config`). The replica is the bucket in `LITESTREAM_REPLICA_URL` if that setting has a value. If not, the replica is the folder `/backup/ironbank`.
-4. If it wrote a config, Litestream replaces the process (`litestream replicate -exec`). Then Litestream starts `python3 -m ironbank.serve app` as its child process.
+3. It writes `/data/litestream.yml` (the function `litestream_config`). The replica is the bucket in `LITESTREAM_REPLICA_URL` if that setting has a value. If not, the replica is the folder `/backup/tallybound`.
+4. If it wrote a config, Litestream replaces the process (`litestream replicate -exec`). Then Litestream starts `python3 -m tallybound.serve app` as its child process.
 5. If it did not write a config, it writes a warning that there is no backup. Then it runs the web server with no backup.
 
-The periodic jobs are in `CELERY_BEAT_SCHEDULE` in [`server/ironbank/settings.py`](../../server/ironbank/settings.py):
+The periodic jobs are in `CELERY_BEAT_SCHEDULE` in [`server/tallybound/settings.py`](../../server/tallybound/settings.py):
 - `workspaces.tasks.release_due`, each 10 seconds: it adds the queued changes to the logs when their time comes.
 - `push.tasks.send_due_reminders`, each 15 seconds: it sends the reminders that are due.
 - `accounts.tasks.prune`, one time each day: it removes the join requests, reset links and sent reminders that the server does not use.
@@ -38,7 +38,7 @@ The `worker` service also runs the scheduler. Thus, run only one `worker` contai
 
 ### Start a server
 
-**Goal:** start ironbank on a server that you control.
+**Goal:** start tallybound on a server that you control.
 
 **Before you start:** the items in [DEPLOYING.md, "What you need"](../../DEPLOYING.md#what-you-need). These are a Linux machine with Docker, a name with HTTPS, and a second disk or a bucket.
 
@@ -72,7 +72,7 @@ The `worker` service also runs the scheduler. Thus, run only one `worker` contai
 - `web` is `healthy`, and `worker` and `redis` are `running`.
 - The health response is `{"ok": true}`. The health view does a query on the database (`SELECT 1`). Thus, this response also tells that the database opens.
 - The log has no warning about the backup, and Litestream tells that it copies the database.
-- `/api/v1/status` shows the version that you set in `IRONBANK_VERSION`.
+- `/api/v1/status` shows the version that you set in `TALLYBOUND_VERSION`.
 - The version line at the top of the user guide names the same version.
 
 **If it fails:**
@@ -96,8 +96,8 @@ The `worker` service also runs the scheduler. Thus, run only one `worker` contai
 **Result:** Compose makes new containers for each service that has a changed setting. `docker compose ps` shows that they started a short time before.
 
 **If it fails:**
-- **The server does not start after a change to `IRONBANK_URL`:** the server refuses an `http://` address that is not `localhost`. The log tells the cause. Use an `https://` address.
-- **Persons cannot use their passkeys:** a passkey operates only for the hostname of `IRONBANK_URL`. Put back the earlier hostname, or tell each person to add their passkeys again.
+- **The server does not start after a change to `TALLYBOUND_URL`:** the server refuses an `http://` address that is not `localhost`. The log tells the cause. Use an `https://` address.
+- **Persons cannot use their passkeys:** a passkey operates only for the hostname of `TALLYBOUND_URL`. Put back the earlier hostname, or tell each person to add their passkeys again.
 
 ## Backups
 
@@ -111,12 +111,12 @@ The backup is a continuous copy of the database, which Litestream makes ([README
 
 **Goal:** make sure that Litestream copies the database to its replica.
 
-**Before you start:** `IRONBANK_BACKUP_DIR` on a different disk, or `LITESTREAM_REPLICA_URL` and its credentials, in `.env`.
+**Before you start:** `TALLYBOUND_BACKUP_DIR` on a different disk, or `LITESTREAM_REPLICA_URL` and its credentials, in `.env`.
 
 **Steps:**
 1. Find the line from Litestream in the log: `docker compose logs web | grep 'replicating to'`.
 2. Find the warnings of `serve.py` about the backup: `docker compose logs web | grep -i 'backup'`.
-3. If you use a folder, list the copy: `ls -l <backup folder>/ironbank`.
+3. If you use a folder, list the copy: `ls -l <backup folder>/tallybound`.
 4. Make a change in the app, for example a spend. Then wait for one minute.
 5. List the copy again, or list the bucket with the tool of your provider.
 
@@ -124,7 +124,7 @@ The backup is a continuous copy of the database, which Litestream makes ([README
 
 **If it fails:**
 - **The warning tells that the app cannot write to the backup folder:** user 65532 must own the folder. Run `sudo chown 65532:65532 <backup folder>`. Then run `docker compose restart web`. If Docker made the folder `./backups`, root owns it, and this warning occurs.
-- **The warning tells that there is no backup, and there is no other warning:** the container has no backup folder, and no bucket is set. Set `IRONBANK_BACKUP_DIR` or `LITESTREAM_REPLICA_URL` in `.env`. Then run `docker compose up -d`.
+- **The warning tells that there is no backup, and there is no other warning:** the container has no backup folder, and no bucket is set. Set `TALLYBOUND_BACKUP_DIR` or `LITESTREAM_REPLICA_URL` in `.env`. Then run `docker compose up -d`.
 - **Litestream writes errors about the bucket:** examine the credentials and the region. If the bucket is in a different region, add `?region=<region>` to `LITESTREAM_REPLICA_URL` ([README, "Settings"](../../README.md#settings)).
 
 ### Keep a copy of the secrets folder
@@ -133,7 +133,7 @@ The backup is a continuous copy of the database, which Litestream makes ([README
 
 **Before you start:** the server started one time, thus it made the keys. You have a safe location for the copy, for example an encrypted disk that is not on the server.
 
-The `secrets` folder holds these files ([`server/ironbank/instance_secrets.py`](../../server/ironbank/instance_secrets.py) and [`server/push/vapid.py`](../../server/push/vapid.py)):
+The `secrets` folder holds these files ([`server/tallybound/instance_secrets.py`](../../server/tallybound/instance_secrets.py) and [`server/push/vapid.py`](../../server/push/vapid.py)):
 - `django_secret_key`: it signs the sessions. If `DJANGO_SECRET_KEY` is set, the server uses that value, and it does not make this file.
 - `vapid_private.pem`: the key for push notifications. If `VAPID_PRIVATE_KEY` is set, the server uses that value, and it does not make this file.
 - `salt_key`: the key that makes the false salts for usernames that are not on the server ([protocol.md, "The password, split in two"](../../protocol.md#the-password-split-in-two)).
@@ -166,16 +166,16 @@ Do not start the test copy with `docker compose up` if it uses the bucket of the
 
 **Steps:**
 1. Make an empty data folder that user 65532 owns: `sudo mkdir -p <scratch data> && sudo chown 65532:65532 <scratch data>`.
-2. On the same machine, use a different project name with `-p`, because `compose.yaml` always gives the name `ironbank`.
+2. On the same machine, use a different project name with `-p`, because `compose.yaml` always gives the name `tallybound`.
 3. Restore into the empty folder:
    ```sh
-   IRONBANK_DATA_PATH=<scratch data> IRONBANK_BACKUP_DIR=<copy of the backup folder> \
-     docker compose -p ironbank-restore-test run --rm --no-deps web python3 -m ironbank.serve restore
+   TALLYBOUND_DATA_PATH=<scratch data> TALLYBOUND_BACKUP_DIR=<copy of the backup folder> \
+     docker compose -p tallybound-restore-test run --rm --no-deps web python3 -m tallybound.serve restore
    ```
 4. Get the report from the restored database:
    ```sh
-   IRONBANK_DATA_PATH=<scratch data> IRONBANK_BACKUP_DIR=<copy of the backup folder> \
-     docker compose -p ironbank-restore-test run --rm --no-deps web python3 manage.py server_report
+   TALLYBOUND_DATA_PATH=<scratch data> TALLYBOUND_BACKUP_DIR=<copy of the backup folder> \
+     docker compose -p tallybound-restore-test run --rm --no-deps web python3 manage.py server_report
    ```
 5. Compare the report with the report of the server.
 6. Remove the scratch folder and the copy of the backup folder: `sudo rm -rf <scratch data> <copy of the backup folder>`.
@@ -183,8 +183,8 @@ Do not start the test copy with `docker compose up` if it uses the bucket of the
 **Result:** the report shows the same users, workspaces and number of log entries as the server. The changes of the last seconds before the copy can be absent.
 
 **If it fails:**
-- **The restore stops with the message "No backup is configured to restore from.":** the restore found no bucket. It also found no backup folder that it can write to. Examine `IRONBANK_BACKUP_DIR` and the owner of the copy.
-- **The report shows an error about a table that is not there:** the restore found no replica, and it did not write a database (`-if-replica-exists`). Remove the files `ironbank.sqlite3*` from the scratch folder. Then examine the location of the replica.
+- **The restore stops with the message "No backup is configured to restore from.":** the restore found no bucket. It also found no backup folder that it can write to. Examine `TALLYBOUND_BACKUP_DIR` and the owner of the copy.
+- **The report shows an error about a table that is not there:** the restore found no replica, and it did not write a database (`-if-replica-exists`). Remove the files `tallybound.sqlite3*` from the scratch folder. Then examine the location of the replica.
 - **The restore does nothing, and the scratch folder has a database:** the restore does not replace a database (`-if-db-not-exists`). Use an empty folder.
 
 ## Restore
@@ -200,17 +200,17 @@ Do not start the test copy with `docker compose up` if it uses the bucket of the
 1. Stop the app: `docker compose stop`.
 2. Make the empty data folder: `sudo mkdir -p <data folder> && sudo chown 65532:65532 <data folder>`.
 3. Put back the copy of the `secrets` folder: `sudo cp -a <copy folder>/secrets <data folder>/`. Do this before the restore, because the restore makes a new `django_secret_key` if it finds none.
-4. Restore the database ([README, "Backups"](../../README.md#backups)): `docker compose run --rm --no-deps web python3 -m ironbank.serve restore`.
+4. Restore the database ([README, "Backups"](../../README.md#backups)): `docker compose run --rm --no-deps web python3 -m tallybound.serve restore`.
 5. Get the report before you start the app: `docker compose run --rm --no-deps web python3 manage.py server_report`.
 6. If the report shows the users and the workspaces, start the app: `docker compose up -d`.
 7. Do the steps in [Check the health](#check-the-health).
 
-If the data is in the Docker volume, keep a copy of the volume first. Then remove it with `docker volume rm ironbank_data`, and do the steps with the volume. To put back the secrets, use `docker compose run` with a second volume, as in [Keep a copy of the secrets folder](#keep-a-copy-of-the-secrets-folder).
+If the data is in the Docker volume, keep a copy of the volume first. Then remove it with `docker volume rm tallybound_data`, and do the steps with the volume. To put back the secrets, use `docker compose run` with a second volume, as in [Keep a copy of the secrets folder](#keep-a-copy-of-the-secrets-folder).
 
 **Result:** the report shows the users and the workspaces. Persons sign in as before. Their devices send the changes that the backup did not have, because each device keeps its unsent changes in its outbox.
 
 **If it fails:**
-- **The report shows an error about a table that is not there:** the restore did not write a database. Do not start the app, because it then makes a new, empty database. Remove the files `ironbank.sqlite3*` from the data folder. Then examine the backup settings, and do step 4 again.
+- **The report shows an error about a table that is not there:** the restore did not write a database. Do not start the app, because it then makes a new, empty database. Remove the files `tallybound.sqlite3*` from the data folder. Then examine the backup settings, and do step 4 again.
 - **Persons must sign in again:** the `secrets` folder was not the copy from the server. See [A lost secrets folder](#a-lost-secrets-folder).
 - **For the other failures,** see [Do a test restore](#do-a-test-restore).
 
@@ -310,7 +310,7 @@ Valkey holds the queue of the jobs, the cache and the messages of the live updat
 
 | What the log shows | Cause | What to do |
 | --- | --- | --- |
-| `ImproperlyConfigured` about `IRONBANK_URL` | The address is not `http` or `https`, or it is `http://` and not `localhost` | Correct `IRONBANK_URL` in `.env` |
+| `ImproperlyConfigured` about `TALLYBOUND_URL` | The address is not `http` or `https`, or it is `http://` and not `localhost` | Correct `TALLYBOUND_URL` in `.env` |
 | `PermissionError` on a path in `/data` | User 65532 does not own the data folder | Run `sudo chown -R 65532:65532 <data folder>` |
 | An error in a migration | The new release cannot change this database | See [A bad release](#a-bad-release) |
 | `database or disk is full` | The disk is full | See [A full disk](#a-full-disk) |
@@ -338,7 +338,7 @@ The server cannot read the data of a person, and the person who runs the server 
 4. Tell the person to open the link and set a new password.
 5. Tell the person to unlock the data with a device that is signed in, or with the recovery code.
 
-**Result:** the command shows a link that starts with your `IRONBANK_URL` and contains `/reset-signin#`. The link operates one time, in the next 24 hours. After the reset, the person can sign in.
+**Result:** the command shows a link that starts with your `TALLYBOUND_URL` and contains `/reset-signin#`. The link operates one time, in the next 24 hours. After the reset, the person can sign in.
 
 **If it fails:**
 - **The command tells that there is no user with the username:** find the username in the report.
@@ -391,9 +391,9 @@ A lost or stolen device is a risk to the data. See [Leaks, vulnerabilities and a
 1. Show the state: `docker compose exec web python3 manage.py signups`.
 2. Open sign-up: `docker compose exec web python3 manage.py signups on`.
 3. When the persons have their accounts, close it: `docker compose exec web python3 manage.py signups off`.
-4. To use `IRONBANK_ALLOW_SIGNUPS` again, run `docker compose exec web python3 manage.py signups default`.
+4. To use `TALLYBOUND_ALLOW_SIGNUPS` again, run `docker compose exec web python3 manage.py signups default`.
 
-**Result:** the command tells if sign-up is open, if the value comes from the command or from `IRONBANK_ALLOW_SIGNUPS`, and the default.
+**Result:** the command tells if sign-up is open, if the value comes from the command or from `TALLYBOUND_ALLOW_SIGNUPS`, and the default.
 
 **If it fails:** if the command gives an error about the database, the server did not start. See [A database that does not start](#a-database-that-does-not-start).
 

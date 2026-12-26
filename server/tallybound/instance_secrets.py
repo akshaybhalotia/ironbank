@@ -17,7 +17,7 @@ from pathlib import Path
 def stored(data_dir: Path, name: str, make) -> str:
     """Read a secret from the data volume, or generate it and write it there.
 
-    :param data_dir: The data folder (``IRONBANK_DATA_DIR``).
+    :param data_dir: The data folder (``TALLYBOUND_DATA_DIR``).
     :param name: The name of the file that holds the secret.
     :param make: A function that generates a new value.
     :returns: The secret.
@@ -44,7 +44,7 @@ def stored(data_dir: Path, name: str, make) -> str:
 def secret_key(data_dir: Path) -> str:
     """Get the secret key of Django.
 
-    :param data_dir: The data folder (``IRONBANK_DATA_DIR``).
+    :param data_dir: The data folder (``TALLYBOUND_DATA_DIR``).
     :returns: ``DJANGO_SECRET_KEY`` if it is set, or the secret in the data
         volume.
     """
@@ -62,7 +62,7 @@ def salt_key(data_dir: Path) -> bytes:
     With these salts, the salt request does not show which usernames are in
     the database (protocol.md).
 
-    :param data_dir: The data folder (``IRONBANK_DATA_DIR``).
+    :param data_dir: The data folder (``TALLYBOUND_DATA_DIR``).
     :returns: The key, 32 bytes.
     """
     return bytes.fromhex(stored(data_dir, "salt_key", lambda: secrets.token_hex(32)))

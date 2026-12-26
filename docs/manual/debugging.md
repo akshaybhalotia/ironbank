@@ -1,6 +1,6 @@
 # Find the cause of a problem
 
-This page tells how to find the cause of a problem in each part of ironbank. It tells where each part keeps its log and its data, and which tools show them. Each section names the code, so that you can read it next.
+This page tells how to find the cause of a problem in each part of tallybound. It tells where each part keeps its log and its data, and which tools show them. Each section names the code, so that you can read it next.
 
 - [The server](#the-server)
 - [The screens](#the-screens)
@@ -12,7 +12,7 @@ This page tells how to find the cause of a problem in each part of ironbank. It 
 
 The procedures use two types of server:
 - **The full stack** of `compose.yaml` ([The daily loop, "Run the full stack"](daily-loop.md#run-the-full-stack)). Its commands start with `docker compose`.
-- **The test server** of `bin/e2e` ([The daily loop, "Run a test server without Compose"](daily-loop.md#run-a-test-server-without-compose)). Its commands use the container name `ironbank-dev-server`.
+- **The test server** of `bin/e2e` ([The daily loop, "Run a test server without Compose"](daily-loop.md#run-a-test-server-without-compose)). Its commands use the container name `tallybound-dev-server`.
 
 For a server in production, use the same commands in the folder of its `compose.yaml` ([Operate a server](operations.md#run-a-server)).
 
@@ -29,26 +29,26 @@ For a server in production, use the same commands in the folder of its `compose.
 2. If you changed `.env`, start new containers with the new settings: `docker compose up -d`.
 3. Read the log of the web server: `docker compose logs -f web`.
 4. Read the log of the worker: `docker compose logs -f worker`.
-5. For the test server, read its log: `docker logs -f ironbank-dev-server`.
+5. For the test server, read its log: `docker logs -f tallybound-dev-server`.
 
 **Result:** the log shows one line for each request (from uvicorn), and the messages of Django and of the code.
 
 **If it fails:**
-- **The log shows no request lines:** the level is `WARNING` or `ERROR`. uvicorn uses the same level as `DJANGO_LOG_LEVEL` (`app` in `server/ironbank/serve.py`).
+- **The log shows no request lines:** the level is `WARNING` or `ERROR`. uvicorn uses the same level as `DJANGO_LOG_LEVEL` (`app` in `server/tallybound/serve.py`).
 
-`server/ironbank/settings.py` sends all messages to the console (`LOGGING`). The values of `DJANGO_LOG_LEVEL` are `DEBUG`, `INFO`, `WARNING` and `ERROR`. The default is `INFO`.
+`server/tallybound/settings.py` sends all messages to the console (`LOGGING`). The values of `DJANGO_LOG_LEVEL` are `DEBUG`, `INFO`, `WARNING` and `ERROR`. The default is `INFO`.
 
 ### The health and the status
 
 | Endpoint | Access | The response | Code |
 | --- | --- | --- | --- |
-| `/api/v1/health` | All persons | `{"ok": true}` if the server and its database answer | `health` in `server/ironbank/views.py` |
-| `/api/v1/status` | A signed-in device | The build, the start time, the deployments, the hashes of the app files and the last migrations ([README.md, "What the server runs"](../../README.md#what-the-server-runs)) | `status` in `server/ironbank/views.py`, and `server/ironbank/about.py` |
+| `/api/v1/health` | All persons | `{"ok": true}` if the server and its database answer | `health` in `server/tallybound/views.py` |
+| `/api/v1/status` | A signed-in device | The build, the start time, the deployments, the hashes of the app files and the last migrations ([README.md, "What the server runs"](../../README.md#what-the-server-runs)) | `status` in `server/tallybound/views.py`, and `server/tallybound/about.py` |
 
 - **To open the status,** sign in to the app. Then open `/api/v1/status` in the same browser.
 - **`401` with `not_signed_in`:** the browser has no session.
 - **`403` with `unknown_device`:** the session has no device, or the device is revoked.
-- **`"version": "dev"`:** the image was built from a checkout, not by the release workflow. `server/ironbank/about.py` reads the version from `build.json`, which the `Dockerfile` writes.
+- **`"version": "dev"`:** the image was built from a checkout, not by the release workflow. `server/tallybound/about.py` reads the version from `build.json`, which the `Dockerfile` writes.
 
 ### A request
 
@@ -70,7 +70,7 @@ For a server in production, use the same commands in the folder of its `compose.
 - **The request does not show:** some browsers show the requests of a web worker only in the developer tools of that worker. Select the worker in the developer tools.
 - **The response is `403` with a CSRF error:** the engine sends the CSRF token from the header `X-CSRFToken` of the last response. The token changes at sign-in.
 
-Each error of the API has the same form: `{"error": "<code>", "message": "<text>", …}`, with more fields for some errors (`error_response` and `ApiError` in `server/ironbank/http.py`).
+Each error of the API has the same form: `{"error": "<code>", "message": "<text>", …}`, with more fields for some errors (`error_response` and `ApiError` in `server/tallybound/http.py`).
 
 ### The database
 
@@ -86,29 +86,29 @@ Each error of the API has the same form: `{"error": "<code>", "message": "<text>
    docker compose exec web python3 manage.py shell -c "from workspaces.models import Workspace; print(Workspace.objects.count())"
    ```
 4. For the counts of users, devices, workspaces and entries, run `docker compose exec web python3 manage.py server_report`.
-5. For the test server, use `docker exec -it ironbank-dev-server python3 manage.py shell`.
+5. For the test server, use `docker exec -it tallybound-dev-server python3 manage.py shell`.
 
 **Result:** the shell shows the values. The server cannot read the content of entries. Thus, you see only the metadata and the encrypted bytes.
 
 **If it fails:**
 - **`sh` or `bash` is not found:** the runtime image has no shell program. Run `python3` directly, as the steps do.
-- **The database is empty in `bin/run`:** `bin/run` sets `IRONBANK_DATA_DIR=/tmp/data` in a new container. Thus, `bin/run python3 manage.py shell` opens an empty database. Use it to try code, not to read data.
+- **The database is empty in `bin/run`:** `bin/run` sets `TALLYBOUND_DATA_DIR=/tmp/data` in a new container. Thus, `bin/run python3 manage.py shell` opens an empty database. Use it to try code, not to read data.
 - **`bin/run python3 manage.py shell` stops immediately:** `bin/run` does not open a terminal. Give it one: `RUN_ENV="-it" bin/run python3 manage.py shell`.
-- **`database is locked`:** a different process writes. The settings wait for 10 seconds (`timeout` and `busy_timeout` in `server/ironbank/settings.py`). Try again. Do not write to the database by hand while the server runs.
+- **`database is locked`:** a different process writes. The settings wait for 10 seconds (`timeout` and `busy_timeout` in `server/tallybound/settings.py`). Try again. Do not write to the database by hand while the server runs.
 
-These are the files in the data folder (`DATA_DIR`, from `IRONBANK_DATA_DIR`). In the stack, the data folder is `/data`, in the volume `ironbank_data` or in the folder that `IRONBANK_DATA_PATH` gives.
+These are the files in the data folder (`DATA_DIR`, from `TALLYBOUND_DATA_DIR`). In the stack, the data folder is `/data`, in the volume `tallybound_data` or in the folder that `TALLYBOUND_DATA_PATH` gives.
 
 | File | Contents |
 | --- | --- |
-| `ironbank.sqlite3` | The database, in WAL mode. Litestream copies it to the backup |
+| `tallybound.sqlite3` | The database, in WAL mode. Litestream copies it to the backup |
 | `test.sqlite3` | The database of the server tests (only in a test run) |
-| `secrets/` | The secrets that the server generated: the secret key of Django and the VAPID key (`server/ironbank/instance_secrets.py`) |
+| `secrets/` | The secrets that the server generated: the secret key of Django and the VAPID key (`server/tallybound/instance_secrets.py`) |
 | `celerybeat-schedule` | The state of the Celery beat scheduler |
-| `litestream.yml` | The config of Litestream that the server writes when it starts (`litestream_config` in `server/ironbank/serve.py`) |
+| `litestream.yml` | The config of Litestream that the server writes when it starts (`litestream_config` in `server/tallybound/serve.py`) |
 
 ### The Celery jobs
 
-The service `worker` of `compose.yaml` runs Celery with its beat scheduler (`--beat`). `CELERY_BEAT_SCHEDULE` in `server/ironbank/settings.py` gives the jobs:
+The service `worker` of `compose.yaml` runs Celery with its beat scheduler (`--beat`). `CELERY_BEAT_SCHEDULE` in `server/tallybound/settings.py` gives the jobs:
 
 | Name | Job | Interval |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ The service `worker` of `compose.yaml` runs Celery with its beat scheduler (`--b
    ```sh
    docker compose exec web python3 manage.py shell -c "from workspaces import tasks; print(tasks.release_due())"
    ```
-2. For the test server, use `docker exec ironbank-dev-server` in place of `docker compose exec web`.
+2. For the test server, use `docker exec tallybound-dev-server` in place of `docker compose exec web`.
 3. Read the number that the job prints.
 4. Read the log of the worker for the scheduled runs: `docker compose logs -f worker`.
 
@@ -138,7 +138,7 @@ The service `worker` of `compose.yaml` runs Celery with its beat scheduler (`--b
 
 ### The live stream
 
-`/api/v1/stream` (`stream` in `server/workspaces/views.py`) sends Server-Sent Events to a signed-in device. `server/ironbank/live.py` makes the events.
+`/api/v1/stream` (`stream` in `server/workspaces/views.py`) sends Server-Sent Events to a signed-in device. `server/tallybound/live.py` makes the events.
 
 - **Each frame** is `event: seq`, with `workspace_id` and `last_seq`. It does not contain content.
 - **The first frames** give the last seq of each workspace of the user.
@@ -158,7 +158,7 @@ To see the stream, open the Network panel of the developer tools. Then select th
 1. Open the developer tools of the browser, then open the Console panel.
 2. Read the errors in the console.
 3. Use the Elements panel to find the element. The app is in the custom element `ib-app`, and the components are Lit elements.
-4. Send a call to the engine from the console, for example: `await ironbank.call('listWorkspaces')`.
+4. Send a call to the engine from the console, for example: `await tallybound.call('listWorkspaces')`.
 5. Compare the data of the engine with the screen. If the data is correct, the cause is in the screen.
 6. If the cause is in a component, open it in the gallery ([The daily loop, "See the components"](daily-loop.md#see-the-components)).
 7. To see the layout of a phone, use the device mode of the developer tools.
@@ -166,7 +166,7 @@ To see the stream, open the Network panel of the developer tools. Then select th
 **Result:** you know if the cause is in the screen (`client/src/ui/`) or in the engine.
 
 **If it fails:**
-- **`ironbank` is not defined:** the app is not the test build. Only a build with `--gallery` or `--serve` sets `IRONBANK_TEST` (`client/build.ts`). Then `client/src/main.ts` gives `ironbank` to the page. `bin/e2e`, `bin/device` and the test server use this build. The image of a release and the full stack do not.
+- **`tallybound` is not defined:** the app is not the test build. Only a build with `--gallery` or `--serve` sets `TALLYBOUND_TEST` (`client/build.ts`). Then `client/src/main.ts` gives `tallybound` to the page. `bin/e2e`, `bin/device` and the test server use this build. The image of a release and the full stack do not.
 - **The call fails with `unknown call <name>`:** a page can use only the methods in the set `CALLS` in `client/src/worker.ts`.
 - **The screen shows an earlier version:** read [The service worker](#the-service-worker).
 
@@ -175,16 +175,16 @@ To see the stream, open the Network panel of the developer tools. Then select th
 ### How the worker runs
 
 - **Each tab starts one database worker** (`client/src/worker.ts`). This is a web worker. It is not the service worker.
-- **One tab has the lock.** The tab that gets the Web Lock `ironbank-leader` runs the engine. Only that worker opens the databases and sends requests to the server.
-- **The workers of the other tabs** send the calls of their pages to that worker, through the BroadcastChannel `ironbank`. When the tab with the lock closes, a different tab gets the lock.
+- **One tab has the lock.** The tab that gets the Web Lock `tallybound-leader` runs the engine. Only that worker opens the databases and sends requests to the server.
+- **The workers of the other tabs** send the calls of their pages to that worker, through the BroadcastChannel `tallybound`. When the tab with the lock closes, a different tab gets the lock.
 - **Some calls are not safe to send two times** (all calls that are not in `SAFE_AGAIN` in `client/src/worker.ts`). Such a call fails with the code `try_again` if the tab with the lock closes before it answers.
-- **A call fails with the code `interrupted`** if the page goes into the back-forward cache of the browser (`client/src/ironbank.ts`).
+- **A call fails with the code `interrupted`** if the page goes into the back-forward cache of the browser (`client/src/tallybound.ts`).
 
-To see which tab has the lock, run `await navigator.locks.query()` in the console of a tab of the app. The result shows `ironbank-leader` in `held`.
+To see which tab has the lock, run `await navigator.locks.query()` in the console of a tab of the app. The result shows `tallybound-leader` in `held`.
 
 ### The databases on the device
 
-`client/src/storage.ts` keeps the SQLite databases in the private file system of the browser (OPFS), through the SAH pool of SQLite with the name `ironbank`:
+`client/src/storage.ts` keeps the SQLite databases in the private file system of the browser (OPFS), through the SAH pool of SQLite with the name `tallybound`:
 
 | Database | Contents | Schema |
 | --- | --- | --- |
@@ -221,10 +221,10 @@ The values of `status`:
 
 **Steps:**
 1. Open the console of the developer tools.
-2. List the workspaces, with `status`, `reason` and `pending`: `await ironbank.call('listWorkspaces')`.
+2. List the workspaces, with `status`, `reason` and `pending`: `await tallybound.call('listWorkspaces')`.
 3. Copy the `id` of the workspace.
-4. Read its problems: `await ironbank.call('workspaceProblems', '<id>')`.
-5. Read the changes that did not count, for all workspaces: `await ironbank.call('attention')`.
+4. Read its problems: `await tallybound.call('workspaceProblems', '<id>')`.
+5. Read the changes that did not count, for all workspaces: `await tallybound.call('attention')`.
 
 **Result:** `workspaceProblems` gives `status`, `serverProblems` (the `seq`, `verdict` and `author` of each server fault) and `snapshots` (the notes about snapshots). `attention` gives the `code` of each change that did not count.
 
@@ -244,7 +244,7 @@ The values of `status`:
 **Steps:**
 1. Open `/workspace` in the app, for the workspace that stopped.
 2. Push the button that checks the workspace again.
-3. In the test build, you can use the console in its place: `await ironbank.call('reverify', '<id>')`.
+3. In the test build, you can use the console in its place: `await tallybound.call('reverify', '<id>')`.
 
 **Result:** the call gives the new status. The status is `ok` if the full log passes all checks.
 
@@ -261,7 +261,7 @@ The values of `status`:
 **Before you start:** you have the device of the author of the change, or the test build in a browser.
 
 **Steps:**
-1. On the device of the author, open `/changes`. Or, in the test build, run `await ironbank.call('attention')`.
+1. On the device of the author, open `/changes`. Or, in the test build, run `await tallybound.call('attention')`.
 2. Write down the `code` of the change.
 3. Find the code in the content rules: `git grep -n "'<code>'" client/src/content.ts`.
 4. If it is not there, find it in the list of control rule codes: the object `codes` in `spec/vectors/rules-v1.json`.
@@ -280,7 +280,7 @@ These are the sources of the codes:
 | --- | --- | --- |
 | The content rules (rule 4). Only devices examine them | `bad_field`, `missing_field`, `not_allowed`, `no_such_entity` and other codes | `contentProblem` in `client/src/content.ts` |
 | The control rules and rules 1 to 3. The server and the devices examine them | `not_a_member`, `stale_epoch`, `device_seq_gap` and other codes | `client/src/rules.ts`, `server/workspaces/projection.py`, and the list `codes` in `spec/vectors/rules-v1.json` |
-| The policy of the server | `rules_too_old`, `rules_too_new`, `replayed`, `duplicate_id`, `keys_incomplete` | `server/workspaces/log.py`. `MIN_RULES_VERSION` and `MAX_RULES_VERSION` are in `server/ironbank/settings.py` |
+| The policy of the server | `rules_too_old`, `rules_too_new`, `replayed`, `duplicate_id`, `keys_incomplete` | `server/workspaces/log.py`. `MIN_RULES_VERSION` and `MAX_RULES_VERSION` are in `server/tallybound/settings.py` |
 
 ### A workspace that stopped
 
@@ -318,7 +318,7 @@ Other refusals of the endpoint `workspaces/<id>/log` (`workspace_log` in `server
 | Part | Code | Notes |
 | --- | --- | --- |
 | The VAPID key | `server/push/vapid.py` | It comes from `VAPID_PRIVATE_KEY`. If that is not set, the server generates it one time into `secrets/vapid_private.pem` in the data folder. If you lose it, the devices subscribe again |
-| The VAPID subject | `claims` in `server/push/vapid.py` | `VAPID_SUBJECT`, if it is set. If not, `https://` and the hostname of `IRONBANK_URL`. For an `http://` address, `mailto:admin@localhost`. Apple refuses a subject that is not public |
+| The VAPID subject | `claims` in `server/push/vapid.py` | `VAPID_SUBJECT`, if it is set. If not, `https://` and the hostname of `TALLYBOUND_URL`. For an `http://` address, `mailto:admin@localhost`. Apple refuses a subject that is not public |
 | The send | `to_user` in `server/push/send.py` | It sends to each push subscription of each device of the user that is not revoked. If the push service answers 404 or 410, it deletes the subscription. Other failures write a warning with the status |
 | The notifications of events | `server/push/alerts.py` | `after_commit` starts the task `alert` after the transaction commits |
 | The reminders | `send_due_reminders` in `server/push/tasks.py` | It sends up to 200 reminders that are due and not sent. It marks each reminder before it sends it. If the recipient left the workspace, it deletes the reminder |
@@ -337,7 +337,7 @@ Other refusals of the endpoint `workspaces/<id>/log` (`workspace_log` in `server
    ```sh
    docker compose exec web python3 manage.py shell -c "from push import tasks; print(tasks.send_due_reminders())"
    ```
-2. For the test server, use `docker exec ironbank-dev-server` in place of `docker compose exec web`.
+2. For the test server, use `docker exec tallybound-dev-server` in place of `docker compose exec web`.
 3. Read the number that the job prints.
 
 **Result:** the number is the count of reminders that the job sent. The device shows the notification.
@@ -346,7 +346,7 @@ Other refusals of the endpoint `workspaces/<id>/log` (`workspace_log` in `server
 - **The job prints `0`:** no reminder is due. Or, the recipient left the workspace, and the job deleted the reminder.
 - **The job prints a number, but no notification shows:** look for the warning `push to a device failed with status` in the log. If there is no warning, the push service accepted the message. Then look at the device.
 - **An iPhone gets no notifications:** the app must be on the Home Screen. A Safari tab gets no notifications ([TESTING.md, "Notifications"](../../TESTING.md#notifications)). If the server has no public HTTPS name, set `VAPID_SUBJECT`.
-- **The notification shows only a general text:** no ironbank window was open to decrypt it. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
+- **The notification shows only a general text:** no tallybound window was open to decrypt it. This is the design ([TESTING.md, "What the alerts show"](../../TESTING.md#what-the-alerts-show)).
 - **A device does not get notifications after a change of the VAPID key:** the device sends its subscription again only after 24 hours. On the device, turn notifications off and on in Settings.
 
 TESTING.md, ["Sealed alerts"](../../TESTING.md#sealed-alerts), gives the same procedure for the test server of `bin/device`. The browser tests replace the push service only in Chromium.
@@ -358,7 +358,7 @@ TESTING.md, ["Sealed alerts"](../../TESTING.md#sealed-alerts), gives the same pr
 `client/src/sw.ts` is the service worker. `client/build.ts` builds it into `client/dist/sw.js`, after the other files.
 
 - **The version** (`VERSION`) is the first 16 hex characters of a hash of all the files in `dist/assets/` and of `index.html`. A build with no change gives the same version.
-- **The cache** has the name `ironbank-<VERSION>`. At install, the worker gets `/` and each file in `FILES`. When a new version activates, it deletes the caches of the other versions.
+- **The cache** has the name `tallybound-<VERSION>`. At install, the worker gets `/` and each file in `FILES`. When a new version activates, it deletes the caches of the other versions.
 - **The hashes:** `HASHES` gives the SHA-256 of each file. If a file does not agree with its hash, the worker gives the status 502 in place of the file. At install, such a file stops the install. Thus, that version never gets control.
 - **The test build** sets `STRICT` to false. Then the worker gives a file that has no hash to the app. A release refuses such a file.
 - **The worker never touches `/api/`.** It also does not answer for the gallery and the user guide (`/gallery/`, `/docs/`). The files of the password word lists and of the SQL console load when the app first uses them.
@@ -368,17 +368,17 @@ TESTING.md, ["Sealed alerts"](../../TESTING.md#sealed-alerts), gives the same pr
 1. When the page becomes visible, the app asks the browser for a new `sw.js` (`serviceWorker` in `client/src/ui/app.ts`).
 2. The browser installs the new version. It waits, and the app shows a notice.
 3. `checkWorker` in `client/src/ui/updates.ts` asks the new worker for its version. Then `checkScript` in `client/src/appcheck.ts` calculates the hash of its script, and finds the hash in the list of releases.
-4. The device keeps the result in `localStorage`: `ironbank.appcheck.versions` (the last 5 versions) and `ironbank.appcheck.warned`. `ironbank.appcheck.off` is `1` if the user turned the check off.
+4. The device keeps the result in `localStorage`: `tallybound.appcheck.versions` (the last 5 versions) and `tallybound.appcheck.warned`. `tallybound.appcheck.off` is `1` if the user turned the check off.
 5. The Reload button sends `update` to the worker that waits. Then that worker activates. Each tab reloads when its worker changes (`controllerchange`).
 
 [README.md, "Checking the app's updates"](../../README.md#checking-the-apps-updates) gives the design and the limits of the check.
 
 ### The list of releases
 
-- **The build reads `IRONBANK_RELEASE_LIST`** (`client/build.ts`). In the image, the `Dockerfile` gives it as the build argument `IRONBANK_RELEASE_LIST` of the stage `client`.
+- **The build reads `TALLYBOUND_RELEASE_LIST`** (`client/build.ts`). In the image, the `Dockerfile` gives it as the build argument `TALLYBOUND_RELEASE_LIST` of the stage `client`.
 - **If it is not set,** a normal build uses the official list. The test build uses `https://releases.example.test/releases.json`.
 - **With `off`,** the build removes the check.
-- **The build writes the address into `client/dist/release-list.txt`.** The server reads that file when it starts, and adds the origin of an `https://` address to `connect-src` in the content security policy (`release_list_origin` in `server/ironbank/settings.py`).
+- **The build writes the address into `client/dist/release-list.txt`.** The server reads that file when it starts, and adds the origin of an `https://` address to `connect-src` in the content security policy (`release_list_origin` in `server/tallybound/settings.py`).
 
 ### Remove a service worker that does not change
 
@@ -426,10 +426,10 @@ The server sends the user guide at `/docs/` ([Work on the docs, "How the guide i
 
 **If it fails:**
 - **`/docs/` shows the page of the app:** the server did not find the guide when it started, or the service worker of the app answered. In the image, the guide is in `/docs-site/dist/`. In a checkout, it is in `docs-site/dist/`. Build it, then restart the server. If the service worker answered, read [The service worker](#the-service-worker).
-- **`/docs/` gives a 404 with no page:** the folder of the guide is not there (`DOCS_DIR` in `server/ironbank/settings.py`).
+- **`/docs/` gives a 404 with no page:** the folder of the guide is not there (`DOCS_DIR` in `server/tallybound/settings.py`).
 - **A script or the search index does not load, with an error about CORS:** a file of the guide has no `Access-Control-Allow-Origin`. The sandbox makes each request of the page a request from a different origin. Read `docs_headers` in `settings.py`.
 - **An error tells that the browser refused `localStorage` or `sessionStorage`:** a script of the guide uses the storage before the script in `docs-site/src/components/ThemeProvider.astro`. That script keeps the storage in memory. Make sure that Starlight still uses this component.
-- **The search finds nothing in Safari, and the console shows a block of `connect-src`:** in a sandbox, WebKit does not match `'self'` with the origin of the server. Thus `DOCS_CSP` also names the origin of `IRONBANK_URL`. Make sure that `IRONBANK_URL` is the address that the browser opens.
+- **The search finds nothing in Safari, and the console shows a block of `connect-src`:** in a sandbox, WebKit does not match `'self'` with the origin of the server. Thus `DOCS_CSP` also names the origin of `TALLYBOUND_URL`. Make sure that `TALLYBOUND_URL` is the address that the browser opens.
 - **The console tells that a worker cannot load:** in the sandbox, a worker cannot load from the server. The script in `ThemeProvider.astro` removes `Worker` in the sandbox. Then Pagefind searches on the page, with no worker.
 - **The console shows a CSP block:** the guide uses an item that `DOCS_CSP` does not permit. Do not add `allow-same-origin` to the sandbox. Change the guide, or add only the item that it must have, and tell the reason in the pull request.
 - **A path with no slash at the end opens a different page:** the server sends a redirect to the path with a slash. A link in a page must have the slash ([Work on the docs, "Change a page of the user guide"](docs-work.md#change-a-page-of-the-user-guide)).

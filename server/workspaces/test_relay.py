@@ -20,8 +20,8 @@ from django.utils import timezone
 
 from accounts.models import Device
 from accounts.tasks import prune
-from ironbank import live, wire
-from ironbank.testing import Member, invite_key, ms, post, stale_reauth
+from tallybound import live, wire
+from tallybound.testing import Member, invite_key, ms, post, stale_reauth
 
 from . import tasks
 from .models import JoinRequest, LogEntry, QueuedChange, Workspace
@@ -454,10 +454,10 @@ class SnapshotTests(TestCase):
             blob,
             content_type="application/octet-stream",
             headers={
-                "X-Ironbank-Seq": str(seq),
-                "X-Ironbank-Epoch": str(epoch),
-                "X-Ironbank-Device": str(self.owner.device_id),
-                "X-Ironbank-Signature": wire.b64e(sig),
+                "X-Tallybound-Seq": str(seq),
+                "X-Tallybound-Epoch": str(epoch),
+                "X-Tallybound-Device": str(self.owner.device_id),
+                "X-Tallybound-Signature": wire.b64e(sig),
             },
         )
 
@@ -600,8 +600,8 @@ class StreamTests(TransactionTestCase):
                 asyncio.run(frames_after_ending())
 
     @skipUnless(
-        os.environ.get("IRONBANK_TEST_REDIS_URL"),
-        "needs Valkey: set IRONBANK_TEST_REDIS_URL",
+        os.environ.get("TALLYBOUND_TEST_REDIS_URL"),
+        "needs Valkey: set TALLYBOUND_TEST_REDIS_URL",
     )
     def test_with_valkey_an_append_reaches_the_members_stream(self):
         cache.clear()
@@ -631,7 +631,7 @@ class StreamTests(TransactionTestCase):
 
         live._publisher = live._subscriber = None
         try:
-            with override_settings(REDIS_URL=os.environ["IRONBANK_TEST_REDIS_URL"]):
+            with override_settings(REDIS_URL=os.environ["TALLYBOUND_TEST_REDIS_URL"]):
                 frame = asyncio.run(frame_after_appending())
         finally:
             live._publisher = live._subscriber = None

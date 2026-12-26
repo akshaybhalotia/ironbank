@@ -29,7 +29,7 @@ COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY client/ ./
 # The URL of the list of release hashes, for the update check of the app. A fork sets its own URL, or "off" to stop the check.
-ARG IRONBANK_RELEASE_LIST
+ARG TALLYBOUND_RELEASE_LIST
 RUN npm run build
 
 # The user guide (user-docs/): Starlight builds it into static pages, with a search index (docs-site/). The server
@@ -41,11 +41,11 @@ COPY docs-site/package.json docs-site/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY docs-site/ ./
 COPY user-docs/ /user-docs/
-ARG IRONBANK_VERSION=dev IRONBANK_REPO DOCS_BASE=/docs DOCS_SITE DOCS_VERSIONS
-# In the app, the line at the top links to GitHub Pages of the repository (IRONBANK_REPO), with the guides of all versions.
-RUN owner="${IRONBANK_REPO%%/*}" name="${IRONBANK_REPO#*/}" \
- && home="" && if [ -n "$IRONBANK_REPO" ] && [ -z "$DOCS_VERSIONS" ]; then home="https://$owner.github.io/$name/"; fi \
- && DOCS_BASE="$DOCS_BASE" DOCS_SITE="$DOCS_SITE" PUBLIC_DOCS_VERSION="$IRONBANK_VERSION" PUBLIC_DOCS_VERSIONS="$DOCS_VERSIONS" \
+ARG TALLYBOUND_VERSION=dev TALLYBOUND_REPO DOCS_BASE=/docs DOCS_SITE DOCS_VERSIONS
+# In the app, the line at the top links to GitHub Pages of the repository (TALLYBOUND_REPO), with the guides of all versions.
+RUN owner="${TALLYBOUND_REPO%%/*}" name="${TALLYBOUND_REPO#*/}" \
+ && home="" && if [ -n "$TALLYBOUND_REPO" ] && [ -z "$DOCS_VERSIONS" ]; then home="https://$owner.github.io/$name/"; fi \
+ && DOCS_BASE="$DOCS_BASE" DOCS_SITE="$DOCS_SITE" PUBLIC_DOCS_VERSION="$TALLYBOUND_VERSION" PUBLIC_DOCS_VERSIONS="$DOCS_VERSIONS" \
     PUBLIC_DOCS_HOME="$home" npm run build
 
 # Only the built pages, for `docker build --target docs-out --output <folder>` (.github/workflows/pages.yml).
@@ -58,8 +58,8 @@ FROM litestream/litestream:0.5.21@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5
 # The data about this build, for /api/v1/status. The release workflow gives these values (.github/workflows/release.yml).
 # A local build shows "dev". This file has its own stage. Thus, a new commit builds only this file again.
 FROM dhi.io/python:3.15-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf AS buildinfo
-ARG IRONBANK_VERSION=dev IRONBANK_COMMIT IRONBANK_BUILT IRONBANK_IMAGE IRONBANK_REPO
-RUN python3 -c 'import json, os; json.dump({k: os.environ.get("IRONBANK_" + k.upper()) or None for k in ("version", "commit", "built", "image", "repo")}, open("/build.json", "w"))'
+ARG TALLYBOUND_VERSION=dev TALLYBOUND_COMMIT TALLYBOUND_BUILT TALLYBOUND_IMAGE TALLYBOUND_REPO
+RUN python3 -c 'import json, os; json.dump({k: os.environ.get("TALLYBOUND_" + k.upper()) or None for k in ("version", "commit", "built", "image", "repo")}, open("/build.json", "w"))'
 
 # Runtime: the minimal hardened image (no shell, no package manager). The app runs as a user that is not root.
 FROM dhi.io/python:3.15@sha256:393c812988d0d42812baba8228df37c2b71527039eabe41487e5b6bee83bd624 AS runtime
@@ -72,11 +72,11 @@ COPY --from=build --chown=65532:65532 /data /data
 COPY --from=build --chown=65532:65532 /backup /backup
 COPY --from=buildinfo /build.json /app/build.json
 WORKDIR /app
-ENV PATH=/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 IRONBANK_DATA_DIR=/data
+ENV PATH=/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TALLYBOUND_DATA_DIR=/data
 USER 65532
 EXPOSE 8000
-CMD ["python3", "-m", "ironbank.serve"]
+CMD ["python3", "-m", "tallybound.serve"]
 # The labels are last. Thus, a new commit changes only the labels.
-ARG IRONBANK_VERSION=dev IRONBANK_COMMIT IRONBANK_BUILT IRONBANK_REPO
-LABEL org.opencontainers.image.version=$IRONBANK_VERSION org.opencontainers.image.revision=$IRONBANK_COMMIT \
-      org.opencontainers.image.created=$IRONBANK_BUILT org.opencontainers.image.source=https://github.com/$IRONBANK_REPO
+ARG TALLYBOUND_VERSION=dev TALLYBOUND_COMMIT TALLYBOUND_BUILT TALLYBOUND_REPO
+LABEL org.opencontainers.image.version=$TALLYBOUND_VERSION org.opencontainers.image.revision=$TALLYBOUND_COMMIT \
+      org.opencontainers.image.created=$TALLYBOUND_BUILT org.opencontainers.image.source=https://github.com/$TALLYBOUND_REPO

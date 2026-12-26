@@ -113,7 +113,7 @@ await esbuild.build({
     ...checks.map(f => ({in: `device/${f}`, out: f.replace(/\.ts$/, '')})),
   ],
   inject: ['device/shims/prelude.ts'],
-  define: {IRONBANK_TEST: 'true'},
+  define: {TALLYBOUND_TEST: 'true'},
   chunkNames: 'chunks/[name]-[hash]',
 });
 for (const dir of ['', '/chunks', '/tests'])

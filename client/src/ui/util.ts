@@ -1,11 +1,11 @@
 // Shared items for the screens. The file holds the call to the engine, some
 // settings for each device, and functions that make words.
 import {html, nothing, type TemplateResult} from 'lit';
-import {ironbank} from '../ironbank.ts';
+import {tallybound} from '../tallybound.ts';
 import {day, sentence} from './words.ts';
 
 export {day, sentence} from './words.ts';
-export const call = ironbank.call;
+export const call = tallybound.call;
 
 /**
  * Make a reader for the state of one screen.
@@ -95,12 +95,12 @@ export const saved = {
   /**
    * Get a value that this device keeps.
    *
-   * @param key - The name of the value, without the "ironbank." prefix.
+   * @param key - The name of the value, without the "tallybound." prefix.
    * @returns The value, or `null` if there is no value or no storage.
    */
   get(key: string): string | null {
     try {
-      return localStorage.getItem(`ironbank.${key}`);
+      return localStorage.getItem(`tallybound.${key}`);
     } catch {
       return null;
     }
@@ -110,13 +110,13 @@ export const saved = {
    *
    * If the browser has no storage, the function does nothing.
    *
-   * @param key - The name of the value, without the "ironbank." prefix.
+   * @param key - The name of the value, without the "tallybound." prefix.
    * @param value - The value, or `null` to remove the value.
    */
   set(key: string, value: string | null): void {
     try {
-      if (value === null) localStorage.removeItem(`ironbank.${key}`);
-      else localStorage.setItem(`ironbank.${key}`, value);
+      if (value === null) localStorage.removeItem(`tallybound.${key}`);
+      else localStorage.setItem(`tallybound.${key}`, value);
     } catch {
       // The device does not keep the value.
     }

@@ -2,7 +2,7 @@
 // subscription. The engine registers the push subscription with the server.
 // The notifications do not contain details. The service worker shows text that
 // is in its code (sw.ts).
-// On an iPhone, the browser gives push only after ironbank is on the Home
+// On an iPhone, the browser gives push only after tallybound is on the Home
 // Screen.
 import {call} from './util.ts';
 
@@ -114,10 +114,10 @@ export async function pushState(): Promise<PushState> {
 export async function turnOn(): Promise<void> {
   const reg = await registration();
   if (!reg)
-    throw new Error('This browser cannot show notifications from ironbank');
+    throw new Error('This browser cannot show notifications from tallybound');
   if ((await Notification.requestPermission()) !== 'granted')
     throw new Error(
-      "This browser's settings block notifications from ironbank"
+      "This browser's settings block notifications from tallybound"
     );
   const sub = await reg.pushManager.subscribe({
     userVisibleOnly: true,

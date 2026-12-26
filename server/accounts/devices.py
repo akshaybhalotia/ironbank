@@ -8,9 +8,9 @@ import uuid
 
 from django.utils import timezone
 
-from ironbank import wire
-from ironbank.http import ApiError, api, field, key32
 from push import alerts
+from tallybound import wire
+from tallybound.http import ApiError, api, field, key32
 
 from .models import Device, Pairing
 from .views import require_recent_reauth
@@ -88,7 +88,7 @@ def revoke(request, device_id):
         id=device_id, user=request.user, revoked_at__isnull=True
     ).first()
     if not device:
-        raise ApiError(404, "not_found", "ironbank cannot find that device.")
+        raise ApiError(404, "not_found", "tallybound cannot find that device.")
     device.revoked_at = timezone.now()
     device.save(update_fields=["revoked_at"])
     # Only the first sign-out of the device sends the notification. This
@@ -101,7 +101,7 @@ def revoke(request, device_id):
         except_device=request.session.get("device_id"),
     )
     # The session of the device stops at its next request. The middleware in
-    # ironbank gives the error code ``device_revoked``.
+    # tallybound gives the error code ``device_revoked``.
     return {"ok": True}
 
 

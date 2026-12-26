@@ -23,7 +23,7 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser):
-    """An ironbank account.
+    """A tallybound account.
 
     ``password`` holds an Argon2 hash of the sign-in half of the stretched
     password (protocol.md). It does not hold the password. The server keeps
@@ -100,7 +100,7 @@ class ServerSettings(models.Model):
     The table has one row.
     """
 
-    # If the value is null, use ``IRONBANK_ALLOW_SIGNUPS``.
+    # If the value is null, use ``TALLYBOUND_ALLOW_SIGNUPS``.
     allow_signups = models.BooleanField(null=True)
 
     def __str__(self) -> str:

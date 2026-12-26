@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from nacl import bindings, public, signing
 
-from ironbank import wire
+from tallybound import wire
 
 # The minimum of protocol.md. The server does not accept lower values.
 MIN_KDF = {"opslimit": 3, "memlimit": 256 * 1024 * 1024}

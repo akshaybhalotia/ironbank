@@ -56,11 +56,11 @@ jobs:
           target: runtime
           platforms: ${{ matrix.platform }}
           build-args: |
-            IRONBANK_VERSION=${{ github.ref_name }}
-            IRONBANK_COMMIT=${{ github.sha }}
-            IRONBANK_BUILT=${{ steps.when.outputs.built }}
-            IRONBANK_IMAGE=${{ env.IMAGE }}
-            IRONBANK_REPO=${{ github.repository }}
+            TALLYBOUND_VERSION=${{ github.ref_name }}
+            TALLYBOUND_COMMIT=${{ github.sha }}
+            TALLYBOUND_BUILT=${{ steps.when.outputs.built }}
+            TALLYBOUND_IMAGE=${{ env.IMAGE }}
+            TALLYBOUND_REPO=${{ github.repository }}
           provenance: false
           sbom: false
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true
@@ -93,7 +93,7 @@ jobs:
       - name: Calculate the hashes of the app files
         run: |
           mkdir -p /tmp/hashes
-          docker run --rm --entrypoint python3 "$IMAGE@$DIGEST" -m ironbank.treehash /client/dist > "/tmp/hashes/${{ matrix.runner }}.json"
+          docker run --rm --entrypoint python3 "$IMAGE@$DIGEST" -m tallybound.treehash /client/dist > "/tmp/hashes/${{ matrix.runner }}.json"
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
       - uses: actions/upload-artifact@v7

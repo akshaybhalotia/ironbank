@@ -1,6 +1,6 @@
 // The side of the engine that is in the page. Calls go to the database worker
 // of this tab (worker.ts). The worker answers them, or sends them to the
-// leading tab. The screens use `ironbank`.
+// leading tab. The screens use `tallybound`.
 
 import type {Engine, EngineEvent, Status} from './engine.ts';
 
@@ -86,7 +86,7 @@ function start(): Worker {
 }
 
 /** The engine, as the screens use it. */
-export const ironbank = {
+export const tallybound = {
   /**
    * Call a method of the engine in the worker.
    *
@@ -123,7 +123,7 @@ export const ironbank = {
  * Live updates run while the app is visible.
  */
 const report = () =>
-  void ironbank.call('visible', document.visibilityState === 'visible');
+  void tallybound.call('visible', document.visibilityState === 'visible');
 document.addEventListener('visibilitychange', report);
 report();
 

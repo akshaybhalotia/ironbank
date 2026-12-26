@@ -34,7 +34,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from ironbank.http import ApiError, api, client_ip, field, rate_limit
+from tallybound.http import ApiError, api, client_ip, field, rate_limit
 
 from .models import Passkey
 from .views import _account, _device, _device_for, _sign_in, require_recent_reauth
@@ -49,8 +49,8 @@ def _rp():
     :returns: The ID and the URL of the server, as WebAuthn uses them.
     """
     return {
-        "expected_rp_id": settings.IRONBANK_HOST,
-        "expected_origin": settings.IRONBANK_ORIGIN,
+        "expected_rp_id": settings.TALLYBOUND_HOST,
+        "expected_origin": settings.TALLYBOUND_ORIGIN,
     }
 
 
@@ -123,7 +123,7 @@ def _use(passkey: Passkey, credential: dict, challenge: bytes):
         )
     except InvalidAuthenticationResponse as e:
         raise ApiError(
-            401, "passkey_failed", "ironbank did not accept that passkey."
+            401, "passkey_failed", "tallybound did not accept that passkey."
         ) from e
     passkey.sign_count, passkey.last_used_at = verified.new_sign_count, timezone.now()
     passkey.save(update_fields=["sign_count", "last_used_at"])
@@ -163,8 +163,8 @@ def register_options(request):
         for p in request.user.passkeys.all()
     ]
     options = generate_registration_options(
-        rp_id=settings.IRONBANK_HOST,
-        rp_name="ironbank",
+        rp_id=settings.TALLYBOUND_HOST,
+        rp_name="tallybound",
         user_id=request.user.id.bytes,
         user_name=request.user.username,
         exclude_credentials=existing,
@@ -197,7 +197,7 @@ def register(request):
         )
     except InvalidRegistrationResponse as e:
         raise ApiError(
-            400, "passkey_failed", "ironbank could not add that passkey."
+            400, "passkey_failed", "tallybound could not add that passkey."
         ) from e
     try:
         Passkey.objects.create(
@@ -247,7 +247,7 @@ def remove(request, passkey_id):
     require_recent_reauth(request)
     passkey = request.user.passkeys.filter(id=passkey_id).first()
     if not passkey:
-        raise ApiError(404, "not_found", "ironbank cannot find that passkey.")
+        raise ApiError(404, "not_found", "tallybound cannot find that passkey.")
     if not request.user.has_password and request.user.passkeys.count() == 1:
         raise ApiError(
             400,
@@ -271,7 +271,7 @@ def signin_options(request):
     """
     rate_limit("passkey-ip", client_ip(request), limit=30, window_seconds=900)
     options = generate_authentication_options(
-        rp_id=settings.IRONBANK_HOST,
+        rp_id=settings.TALLYBOUND_HOST,
         user_verification=UserVerificationRequirement.REQUIRED,
     )
     _remember(request, "signin", options.challenge)
@@ -309,7 +309,7 @@ def reauth_options(request):
     if not allow:
         raise ApiError(400, "no_passkeys", "This account has no passkeys.")
     options = generate_authentication_options(
-        rp_id=settings.IRONBANK_HOST,
+        rp_id=settings.TALLYBOUND_HOST,
         allow_credentials=allow,
         user_verification=UserVerificationRequirement.REQUIRED,
     )

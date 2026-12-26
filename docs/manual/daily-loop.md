@@ -105,7 +105,7 @@ Find each type of file that you changed. Then run all the checks in its row. CI 
 | `client/src/ui/`, `client/assets/`, `client/index.html`, `client/gallery.html` | The unit tests, `bin/npm run typecheck`, and the browser tests in one browser (`bin/e2e --project=chromium`). CI runs the three browsers |
 | The text that the app shows | The tests that find that text (`grep` in `client/e2e/` and `client/test/`), `test/words.test.ts`, and the rules in [STYLE.md, "Product copy"](../../STYLE.md#product-copy) |
 | `client/e2e/` test names or skip messages | `bin/npm node device/pw/prepare.ts`, then `rm -rf client/device/pw/out` |
-| The wire format or the control rules: `client/src/wire.ts`, `client/src/rules.ts`, `server/ironbank/wire.py`, `server/workspaces/projection.py`, `spec/vectors/` | The vectors on the two sides: `bin/test ironbank.tests.test_wire workspaces.test_rule_vectors`, and `bin/npm node --test test/wire.test.ts test/rules.test.ts test/formats.test.ts`. Also change `protocol.md` ([Changes to data and formats](data-changes.md#the-wire-format)) |
+| The wire format or the control rules: `client/src/wire.ts`, `client/src/rules.ts`, `server/tallybound/wire.py`, `server/workspaces/projection.py`, `spec/vectors/` | The vectors on the two sides: `bin/test tallybound.tests.test_wire workspaces.test_rule_vectors`, and `bin/npm node --test test/wire.test.ts test/rules.test.ts test/formats.test.ts`. Also change `protocol.md` ([Changes to data and formats](data-changes.md#the-wire-format)) |
 | The content rules: `client/src/content.ts` | `bin/npm node --test test/content.test.ts`, and a new rules version ([Changes to data and formats](data-changes.md#the-content-rules)) |
 | `client/src/sw.ts`, `client/src/appcheck.ts`, `client/build.ts` | The unit tests, the browser tests, and the checks by hand on a phone ([TESTING.md, "Checks by hand on a phone"](../../TESTING.md#checks-by-hand-on-a-phone)) |
 | `Dockerfile`, `compose.yaml`, `.dockerignore` | `bin/test`, then `docker compose up -d --build` ([Run the full stack](#run-the-full-stack)). In CI, the jobs `boot` and `reproducible` examine them. Also change [DEPLOYING.md](../../DEPLOYING.md) and [README.md](../../README.md) if the settings change |
@@ -113,7 +113,7 @@ Find each type of file that you changed. Then run all the checks in its row. CI 
 | `.github/scripts/*.py` | `bin/lint` (Ruff examines these scripts) and `bin/docs --strict` |
 | `.github/workflows/*.yml` | The CI run of the pull request |
 | `user-docs/`, `docs-site/` | `DIR=docs-site bin/npm run build`, `bin/docs --strict`, and `bin/e2e docs.spec.ts` ([Work on the docs, "The user guide"](docs-work.md#the-user-guide)) |
-| `server/ironbank/settings.py` (`DOCS_CSP`, `docs_headers`), `server/ironbank/middleware.py` (`SendFiles`) | The checks for `server/`, `bin/test ironbank.tests.test_docs`, and `bin/e2e docs.spec.ts` |
+| `server/tallybound/settings.py` (`DOCS_CSP`, `docs_headers`), `server/tallybound/middleware.py` (`SendFiles`) | The checks for `server/`, `bin/test tallybound.tests.test_docs`, and `bin/e2e docs.spec.ts` |
 | Markdown files | `git add` for a new file, then `bin/docs --strict` (the text check examines only the files that git tracks). Also the procedure in [Work on the docs](docs-work.md#the-text-of-the-docs) |
 
 ## Before you push
@@ -135,7 +135,7 @@ Find each type of file that you changed. Then run all the checks in its row. CI 
 **Before you start:**
 - The computer is ready, and you signed in to `dhi.io`.
 - Port 3000 on `127.0.0.1` is free.
-- The name of the Compose project is always `ironbank`. Thus, all checkouts on the computer use the same volume, `ironbank_data`.
+- The name of the Compose project is always `tallybound`. Thus, all checkouts on the computer use the same volume, `tallybound_data`.
 
 **Steps:**
 1. If you want settings that are not the defaults, write them in a file `.env` at the root of the checkout. Git ignores this file.
@@ -147,17 +147,17 @@ Find each type of file that you changed. Then run all the checks in its row. CI 
 7. After a change to the code, do step 2 again. Compose builds the image again and starts new containers.
 8. When you stop the work, stop the stack: `docker compose down`.
 
-Do not add `-v` to `docker compose down` if you want to keep the data. `-v` deletes the volume `ironbank_data`, with all the accounts and workspaces of the stack.
+Do not add `-v` to `docker compose down` if you want to keep the data. `-v` deletes the volume `tallybound_data`, with all the accounts and workspaces of the stack.
 
 These settings in `.env` help in development ([README.md, "Settings"](../../README.md#settings)):
 
 | Setting | Effect |
 | --- | --- |
-| `IRONBANK_ALLOW_SIGNUPS=true` | More persons can sign up after the first account. Use it to test a household with two accounts |
-| `IRONBANK_SQL_CONSOLE=true` | The app includes the SQL console |
+| `TALLYBOUND_ALLOW_SIGNUPS=true` | More persons can sign up after the first account. Use it to test a household with two accounts |
+| `TALLYBOUND_SQL_CONSOLE=true` | The app includes the SQL console |
 | `DJANGO_LOG_LEVEL=DEBUG` | The log shows more messages |
-| `IRONBANK_LANDING_PAGE=false` | The address opens on sign-in |
-| `PORT=<port>` | The stack uses a different port. Also set `IRONBANK_URL=http://localhost:<port>` |
+| `TALLYBOUND_LANDING_PAGE=false` | The address opens on sign-in |
+| `PORT=<port>` | The stack uses a different port. Also set `TALLYBOUND_URL=http://localhost:<port>` |
 
 **Result:**
 - `docker compose ps` shows `web` as `healthy` after approximately 30 seconds. It also shows `worker` and `redis` as running.
@@ -166,22 +166,22 @@ These settings in `.env` help in development ([README.md, "Settings"](../../READ
 
 **If it fails:**
 - **The build stops:** look for a sign-in problem with `dhi.io` ([Prepare a computer](setup.md#the-first-set-up)).
-- **Docker cannot use the port:** a different program uses port 3000. Stop that program, or set `PORT` and `IRONBANK_URL` in `.env`.
-- **`web` does not become healthy:** read its log: `docker compose logs web`. If `IRONBANK_URL` has `http://` with a host that is not `localhost`, the server refuses to start.
+- **Docker cannot use the port:** a different program uses port 3000. Stop that program, or set `PORT` and `TALLYBOUND_URL` in `.env`.
+- **`web` does not become healthy:** read its log: `docker compose logs web`. If `TALLYBOUND_URL` has `http://` with a host that is not `localhost`, the server refuses to start.
 - **The log of `web` has a warning about the backup folder:** the folder `backups` belongs to a user that is not 65532. For a local stack, this is not a problem. To remove the warning, give the folder to user 65532 ([README.md, "Backups"](../../README.md#backups)).
-- **The stack shows data from a different checkout:** the volume `ironbank_data` is the same for all checkouts. To start with no data, stop the stack with `docker compose down -v`.
-- **Passkeys do not work:** use `localhost`, not `127.0.0.1`. The passkeys operate only for the hostname of `IRONBANK_URL`.
+- **The stack shows data from a different checkout:** the volume `tallybound_data` is the same for all checkouts. To start with no data, stop the stack with `docker compose down -v`.
+- **Passkeys do not work:** use `localhost`, not `127.0.0.1`. The passkeys operate only for the hostname of `TALLYBOUND_URL`.
 
 ## Run a test server without Compose
 
 **Goal:** run the server that `bin/e2e` uses, with the test build of the app, on `http://localhost:8000`.
 
 Use this server when you work on a screen, for these causes:
-- The test build gives the global `ironbank` to the browser. Thus, you can send calls to the engine from the console ([Find the cause of a problem](debugging.md#the-screens)).
-- The settings `ironbank.settings_e2e` have no rate limits. Thus, you can make many accounts.
+- The test build gives the global `tallybound` to the browser. Thus, you can send calls to the engine from the console ([Find the cause of a problem](debugging.md#the-screens)).
+- The settings `tallybound.settings_e2e` have no rate limits. Thus, you can make many accounts.
 - The data is in the container. When you remove the container, the data goes.
 
-These steps do the same as `bin/e2e`, with one difference: the server publishes its port on `127.0.0.1:8000`. `bin/e2e` does not publish the port. The name `ironbank-dev-server` is not in a script, and you can use a different name.
+These steps do the same as `bin/e2e`, with one difference: the server publishes its port on `127.0.0.1:8000`. `bin/e2e` does not publish the port. The name `tallybound-dev-server` is not in a script, and you can use a different name.
 
 **Before you start:**
 - The computer is ready, and you installed the packages of the app with `bin/npm ci`.
@@ -189,21 +189,21 @@ These steps do the same as `bin/e2e`, with one difference: the server publishes 
 
 **Steps:**
 1. Build the test build of the app into `client/dist`: `bin/npm run build -- --gallery`.
-2. Build the image of the server: `docker build -q --target build -t ironbank-build .`.
+2. Build the image of the server: `docker build -q --target build -t tallybound-build .`.
 3. Start the server:
    ```sh
-   docker run -d --rm --name ironbank-dev-server -p 127.0.0.1:8000:8000 \
-     -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data \
-     -e IRONBANK_URL=http://localhost:8000 -e IRONBANK_ALLOW_SIGNUPS=true -e IRONBANK_SQL_CONSOLE=true \
-     -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
-     ironbank-build python3 -m ironbank.serve
+   docker run -d --rm --name tallybound-dev-server -p 127.0.0.1:8000:8000 \
+     -v "$PWD":/repo -w /repo/server -e TALLYBOUND_DATA_DIR=/tmp/data \
+     -e TALLYBOUND_URL=http://localhost:8000 -e TALLYBOUND_ALLOW_SIGNUPS=true -e TALLYBOUND_SQL_CONSOLE=true \
+     -e DJANGO_SETTINGS_MODULE=tallybound.settings_e2e \
+     tallybound-build python3 -m tallybound.serve
    ```
 4. Wait until the server answers: `curl -fsS http://localhost:8000/api/v1/health`.
 5. Open `http://localhost:8000` in a browser.
-6. To see the log, run `docker logs -f ironbank-dev-server`.
-7. After a change to the app, do step 1 again. Then restart the server: `docker restart ironbank-dev-server`.
-8. After a change to the server, restart the server: `docker restart ironbank-dev-server`.
-9. When you stop the work, remove the server: `docker rm -f ironbank-dev-server`.
+6. To see the log, run `docker logs -f tallybound-dev-server`.
+7. After a change to the app, do step 1 again. Then restart the server: `docker restart tallybound-dev-server`.
+8. After a change to the server, restart the server: `docker restart tallybound-dev-server`.
+9. When you stop the work, remove the server: `docker rm -f tallybound-dev-server`.
 
 The server reads `client/dist` when it starts. Thus, a new build shows only after a restart. A restart keeps the data, but `docker rm -f` removes it.
 
@@ -213,7 +213,7 @@ This server is different from the full stack:
 - **The service worker of the test build** gives a file that has no hash to the app. The service worker of a release refuses such a file.
 - **The list of releases** of the test build is `https://releases.example.test/releases.json`. Thus, the check of a new version cannot get the list.
 
-**Result:** step 4 shows `{"ok": true}`. The browser shows the app. In the console of the browser, `typeof ironbank` gives `'object'`.
+**Result:** step 4 shows `{"ok": true}`. The browser shows the app. In the console of the browser, `typeof tallybound` gives `'object'`.
 
 **If it fails:**
 - **Step 4 fails for more than 60 seconds:** read the log (step 6). `bin/e2e` waits for a maximum of 60 seconds.

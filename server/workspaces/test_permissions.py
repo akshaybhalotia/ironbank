@@ -15,10 +15,10 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import Device, User
-from ironbank import wire
-from ironbank.testing import Member, ms, post, stale_reauth
 from push import tasks as push_tasks
 from push.models import Reminder
+from tallybound import wire
+from tallybound.testing import Member, ms, post, stale_reauth
 
 from .models import QueuedChange, WrappedKey
 
@@ -77,10 +77,10 @@ class HouseholdPermissionTests(TestCase):
             blob,
             content_type="application/octet-stream",
             headers={
-                "X-Ironbank-Seq": "2",
-                "X-Ironbank-Epoch": "0",
-                "X-Ironbank-Device": str(self.viewer.device_id),
-                "X-Ironbank-Signature": wire.b64e(sig),
+                "X-Tallybound-Seq": "2",
+                "X-Tallybound-Epoch": "0",
+                "X-Tallybound-Device": str(self.viewer.device_id),
+                "X-Tallybound-Signature": wire.b64e(sig),
             },
         )
         self.assertEqual(r.status_code, 403, r.content)

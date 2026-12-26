@@ -6,7 +6,7 @@
 // Each screen keeps its own small state in `app.view`.
 // `app.view` starts again when the path changes.
 import {LitElement, html, nothing, type TemplateResult} from 'lit';
-import {ironbank, EngineError, type Result} from '../ironbank.ts';
+import {tallybound, EngineError, type Result} from '../tallybound.ts';
 import type {EngineEvent} from '../engine.ts';
 import {call, saved, sentence} from './util.ts';
 import {signedOut, keepLink, takeLink} from './screens/auth.ts';
@@ -104,7 +104,7 @@ export class App extends LitElement {
     applyAppearance();
     watchLock(this);
     void this.serviceWorker();
-    ironbank.on(e => this.onEvent(e));
+    tallybound.on(e => this.onEvent(e));
     void this.start();
   }
 
@@ -148,7 +148,7 @@ export class App extends LitElement {
   }
 
   /**
-   * Tell if this installation has the SQL console (`IRONBANK_SQL_CONSOLE`).
+   * Tell if this installation has the SQL console (`TALLYBOUND_SQL_CONSOLE`).
    *
    * The app asks one time, and keeps the answer for when it is offline.
    *
@@ -499,7 +499,7 @@ export class App extends LitElement {
         (this.status === 'signed_out' || this.status === 'session_expired'))
     )
       // Show this while the engine starts.
-      return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`;
+      return html`<div class="solo"><div class="solo-top"><span class="mark">tallybound</span></div></div>`;
     const screen =
       this.status === 'signed_out' || this.status === 'session_expired'
         ? signedOut(this)

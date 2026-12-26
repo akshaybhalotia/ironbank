@@ -14,33 +14,33 @@ from django.utils.csp import CSP
 from . import instance_secrets
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.environ.get("IRONBANK_DATA_DIR", BASE_DIR / "data"))
+DATA_DIR = Path(os.environ.get("TALLYBOUND_DATA_DIR", BASE_DIR / "data"))
 
 # --- public address and HTTPS ------------------------------------------------
 
-IRONBANK_URL = os.environ.get("IRONBANK_URL", "http://localhost:3000").rstrip("/")
-_url = urlsplit(IRONBANK_URL)
+TALLYBOUND_URL = os.environ.get("TALLYBOUND_URL", "http://localhost:3000").rstrip("/")
+_url = urlsplit(TALLYBOUND_URL)
 if _url.scheme not in ("http", "https") or not _url.hostname:
     raise ImproperlyConfigured(
-        f"IRONBANK_URL must be an http or https URL, not {IRONBANK_URL!r}."
+        f"TALLYBOUND_URL must be an http or https URL, not {TALLYBOUND_URL!r}."
     )
-IRONBANK_HOST = _url.hostname
-IRONBANK_ORIGIN = f"{_url.scheme}://{_url.netloc}"
-IS_LOCAL = IRONBANK_HOST in ("localhost", "127.0.0.1", "::1")
+TALLYBOUND_HOST = _url.hostname
+TALLYBOUND_ORIGIN = f"{_url.scheme}://{_url.netloc}"
+IS_LOCAL = TALLYBOUND_HOST in ("localhost", "127.0.0.1", "::1")
 
 if _url.scheme == "http" and not IS_LOCAL:
     raise ImproperlyConfigured(
-        "ironbank must have HTTPS. Passkeys, the offline app, push and the "
+        "tallybound must have HTTPS. Passkeys, the offline app, push and the "
         "storage on the device operate only on HTTPS or localhost. Put "
-        "ironbank behind an HTTPS reverse proxy. Then set "
-        "IRONBANK_URL=https://... See the README, 'Serving over HTTPS'."
+        "tallybound behind an HTTPS reverse proxy. Then set "
+        "TALLYBOUND_URL=https://... See the README, 'Serving over HTTPS'."
     )
 
 # The loopback addresses are also permitted, for the health check of the
 # container. No link uses the host of the request (links use
-# ``IRONBANK_URL``).
-ALLOWED_HOSTS = [IRONBANK_HOST, "127.0.0.1", "localhost"]
-CSRF_TRUSTED_ORIGINS = [IRONBANK_ORIGIN]
+# ``TALLYBOUND_URL``).
+ALLOWED_HOSTS = [TALLYBOUND_HOST, "127.0.0.1", "localhost"]
+CSRF_TRUSTED_ORIGINS = [TALLYBOUND_ORIGIN]
 if _url.scheme == "https":
     # The server is behind a reverse proxy that ends HTTPS. This is safe
     # because compose publishes the port on 127.0.0.1 only.
@@ -52,7 +52,7 @@ if _url.scheme == "https":
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 
-# Usually ironbank runs on a subdomain of the domain of a person. It must not
+# Usually tallybound runs on a subdomain of the domain of a person. It must not
 # force HTTPS on the other subdomains of that person, or preload them.
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
@@ -73,14 +73,14 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
-    "ironbank.middleware.LeaveOutConsole",
-    "ironbank.middleware.SendFiles",
+    "tallybound.middleware.LeaveOutConsole",
+    "tallybound.middleware.SendFiles",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "ironbank.middleware.RevokedDevice",
-    "ironbank.middleware.RenewSession",
+    "tallybound.middleware.RevokedDevice",
+    "tallybound.middleware.RenewSession",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -109,8 +109,8 @@ DOCS_DIR = BASE_DIR.parent / "docs-site" / "dist"
 # search index load only with Access-Control-Allow-Origin. The pages are
 # the same for each person, thus "*" is safe.
 # In a sandbox, WebKit does not match 'self' with the origin of this server.
-# Thus the policy also names the origin of IRONBANK_URL.
-_docs = f"'self' {IRONBANK_ORIGIN}"
+# Thus the policy also names the origin of TALLYBOUND_URL.
+_docs = f"'self' {TALLYBOUND_ORIGIN}"
 DOCS_CSP = (
     f"sandbox allow-scripts; default-src {_docs}; "
     f"script-src {_docs} 'unsafe-inline' 'wasm-unsafe-eval'; "
@@ -171,8 +171,8 @@ SECURE_CSP = {
     "frame-ancestors": [CSP.NONE],
 }
 
-ROOT_URLCONF = "ironbank.urls"
-ASGI_APPLICATION = "ironbank.asgi.application"
+ROOT_URLCONF = "tallybound.urls"
+ASGI_APPLICATION = "tallybound.asgi.application"
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -182,7 +182,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": DATA_DIR / "ironbank.sqlite3",
+        "NAME": DATA_DIR / "tallybound.sqlite3",
         "OPTIONS": {
             # A process that writes gets the lock at the start. Thus two
             # processes cannot get a deadlock when each one changes a read
@@ -217,12 +217,12 @@ REAUTH_WINDOW_SECONDS = 5 * 60  # for sensitive actions (protocol.md, D6)
 MIN_RULES_VERSION = 1
 MAX_RULES_VERSION = 27
 ALLOW_SIGNUPS_DEFAULT = (
-    os.environ.get("IRONBANK_ALLOW_SIGNUPS", "false").lower() == "true"
+    os.environ.get("TALLYBOUND_ALLOW_SIGNUPS", "false").lower() == "true"
 )
 # If off, the address opens the sign-in screen.
-LANDING_PAGE = os.environ.get("IRONBANK_LANDING_PAGE", "true").lower() == "true"
+LANDING_PAGE = os.environ.get("TALLYBOUND_LANDING_PAGE", "true").lower() == "true"
 # If off, there is no SQL console, and the server does not send its files.
-SQL_CONSOLE = os.environ.get("IRONBANK_SQL_CONSOLE", "false").lower() == "true"
+SQL_CONSOLE = os.environ.get("TALLYBOUND_SQL_CONSOLE", "false").lower() == "true"
 
 # --- queue, cache and background jobs ----------------------------------------
 
@@ -257,7 +257,7 @@ WEB_CONCURRENCY = int(os.environ.get("WEB_CONCURRENCY", "2"))
 # the proxy gets to the container through the gateway of Docker. A home
 # network is not included.
 TRUSTED_PROXIES = os.environ.get(
-    "IRONBANK_TRUSTED_PROXIES", "127.0.0.1,::1,172.16.0.0/12"
+    "TALLYBOUND_TRUSTED_PROXIES", "127.0.0.1,::1,172.16.0.0/12"
 )
 
 # --- other settings ----------------------------------------------------------

@@ -204,7 +204,7 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
       }}>
         ${months.map(m => html`<option value=${m} ?selected=${m === v.from}>${monthWord(m)}</option>`)}</select></label></div>
     ${preview()}
-    <p class="small-note">All members see it in the Log, and ironbank tells the other earners.</p>
+    <p class="small-note">All members see it in the Log, and tallybound tells the other earners.</p>
     ${offline(app, 'change the day')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill" ?disabled=${app.busy || !app.online || !!scheduleProblem(after())} @click=${() =>

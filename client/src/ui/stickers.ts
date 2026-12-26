@@ -10,7 +10,7 @@ import {html, nothing, type TemplateResult} from 'lit';
 import {STICKER_WORDS, type Sticker} from '../stickers.ts';
 import {call, saved} from './util.ts';
 import {localDay} from './words.ts';
-import type {Result} from '../ironbank.ts';
+import type {Result} from '../tallybound.ts';
 
 /** Which stickers a workspace has earned, as the engine says. */
 export type Stickers = Result<'stickers'>;
@@ -54,7 +54,7 @@ function prune(month: string): void {
   pruned = true;
   try {
     for (const k of Object.keys(localStorage))
-      if (k.startsWith('ironbank.sticker.') && !k.endsWith(`.${month}`))
+      if (k.startsWith('tallybound.sticker.') && !k.endsWith(`.${month}`))
         localStorage.removeItem(k);
   } catch {
     // The browser refused the storage (a private window). Thus the browser

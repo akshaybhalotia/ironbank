@@ -240,7 +240,7 @@ test('an invite: the invitee signs up from the link, asks to join, and is let in
   await expect(invitee.locator('button.note')).toHaveCount(1);
 });
 
-test("debts between members: Paid for someone, the debt on Home's Books, settled outside ironbank, then All square", async ({
+test("debts between members: Paid for someone, the debt on Home's Books, settled outside tallybound, then All square", async ({
   profile,
   browserName,
 }) => {
@@ -298,11 +298,11 @@ test("debts between members: Paid for someone, the debt on Home's Books, settled
     earner.locator('.log-row', {hasText: 'Concert tickets'})
   ).toBeVisible();
 
-  // Settle "outside ironbank", because Home does not have two accounts that
+  // Settle "outside tallybound", because Home does not have two accounts that
   // fit. Then the members are square, the debt has a stamp, and the "All
   // square" sticker shows.
   await earner.getByRole('button', {name: 'Settle the debt'}).click();
-  await expect(dialog.getByText('settled outside ironbank')).toBeVisible();
+  await expect(dialog.getByText('settled outside tallybound')).toBeVisible();
   await dialog.getByRole('button', {name: 'Settle'}).click();
   await expect(dialog).toBeHidden();
   await expect(earner.locator('.owe.square')).toBeVisible();
@@ -766,13 +766,13 @@ test("notifications: turned on in Settings, the device registers with the server
     );
     const keys = {p256dh: 'BPk', auth: 'xyz'};
     const sub = {
-      endpoint: 'https://push.example.test/ironbank',
+      endpoint: 'https://push.example.test/tallybound',
       /**
        * Give the subscription as JSON.
        *
        * @returns The endpoint and the keys.
        */
-      toJSON: () => ({endpoint: 'https://push.example.test/ironbank', keys}),
+      toJSON: () => ({endpoint: 'https://push.example.test/tallybound', keys}),
       /**
        * Remove the subscription from this browser.
        *
@@ -1788,7 +1788,7 @@ test('reconciling: tick to balanced and save it; a difference nobody finds becom
     .getByRole('button', {name: 'Cannot find it? Record a correction'})
     .click();
   await expect(dialog).toContainText(
-    'Joint savings has ₹40.00 more than ironbank counts'
+    'Joint savings has ₹40.00 more than tallybound counts'
   );
   await dialog.getByRole('button', {name: 'Record correction'}).click();
   // The app records the correction and saves the balance together.
@@ -1935,7 +1935,7 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(
     dialog.locator('.help', {hasText: 'calculate the EMIs again'})
   ).toHaveText(
-    'ironbank will calculate the EMIs again from this amount. They end on the same day as before.'
+    'tallybound will calculate the EMIs again from this amount. They end on the same day as before.'
   );
   await dialog.getByRole('button', {name: 'Save changes'}).click();
   await expect(dialog).toBeHidden();
@@ -1986,7 +1986,7 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(
     dialog.locator('.help', {hasText: 'calculate the EMIs again'})
   ).toHaveText(
-    /ironbank will calculate the EMIs again from what was left on \d+ \w+ \d{4}, now ₹27,000\.00\. They end on the same day as before\./
+    /tallybound will calculate the EMIs again from what was left on \d+ \w+ \d{4}, now ₹27,000\.00\. They end on the same day as before\./
   );
   await dialog.getByRole('button', {name: 'Save changes'}).click();
   await expect(dialog).toBeHidden();
@@ -2911,7 +2911,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   await expect(page.getByLabel('Every').first()).toHaveValue('month');
   await expect(
     page.getByText(
-      'Not available now: a later version adds this. ironbank keeps what you set here.'
+      'Not available now: a later version adds this. tallybound keeps what you set here.'
     )
   ).toBeVisible();
 
@@ -2920,7 +2920,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   await page.getByRole('button', {name: /^CSV files/}).click();
   const zipped = await csv;
   expect(zipped.suggestedFilename()).toMatch(
-    /^ironbank-Personal-\d{4}-\d\d-\d\d\.zip$/
+    /^tallybound-Personal-\d{4}-\d\d-\d\d\.zip$/
   );
   const bytes = await readFile(await zipped.path());
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
@@ -3216,11 +3216,11 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   await expect(dialog).toBeHidden();
 });
 
-declare const ironbank: {
+declare const tallybound: {
   call: (method: string, ...args: unknown[]) => Promise<unknown>;
 };
 /**
- * Call a method of the engine through the `ironbank` handle of the page.
+ * Call a method of the engine through the `tallybound` handle of the page.
  *
  * @param page - The page.
  * @param method - The name of the method.
@@ -3228,7 +3228,7 @@ declare const ironbank: {
  * @returns The value that the method gives.
  */
 const engine = (page: Page, method: string, ...args: unknown[]) =>
-  page.evaluate(([m, a]) => ironbank.call(m, ...a), [method, args] as const);
+  page.evaluate(([m, a]) => tallybound.call(m, ...a), [method, args] as const);
 
 test('snapshots: a new device says how much of the saved copy it has downloaded, then shows the books', async ({
   profile,
@@ -3240,7 +3240,7 @@ test('snapshots: a new device says how much of the saved copy it has downloaded,
   ); // The line shows only during the download.
   const laptop = await (await profile()).newPage();
   await laptop.goto('/');
-  await laptop.waitForFunction(() => typeof ironbank !== 'undefined');
+  await laptop.waitForFunction(() => typeof tallybound !== 'undefined');
   const username = `snapshot-${browserName}-${Date.now() % 1e7}`;
   await engine(laptop, 'signUp', {
     username,
@@ -3305,7 +3305,7 @@ test('snapshots: a new device says how much of the saved copy it has downloaded,
   );
   const phone = await phoneContext.newPage();
   await phone.goto('/');
-  await phone.waitForFunction(() => typeof ironbank !== 'undefined');
+  await phone.waitForFunction(() => typeof tallybound !== 'undefined');
   const signingIn = engine(phone, 'signIn', {
     username,
     password: PASSWORD,
@@ -3329,7 +3329,7 @@ test("snapshots: Backups' saved copy, and Check this workspace matching the log"
 }) => {
   const page = await (await profile()).newPage();
   await page.goto('/');
-  await page.waitForFunction(() => typeof ironbank !== 'undefined');
+  await page.waitForFunction(() => typeof tallybound !== 'undefined');
   await engine(page, 'signUp', {
     username: `check-${browserName}-${Date.now() % 1e7}`,
     password: PASSWORD,

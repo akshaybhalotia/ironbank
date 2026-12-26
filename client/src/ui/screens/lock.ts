@@ -168,7 +168,7 @@ export function lockedScreen(app: App): TemplateResult {
     }
   };
   return html`<div class="solo centre">
-    <div class="solo-top"><span class="mark">ironbank</span><ib-icon name="lock"></ib-icon></div>
+    <div class="solo-top"><span class="mark">tallybound</span><ib-icon name="lock"></ib-icon></div>
     <h1 class="title">Locked</h1>
     <p class="lede">Enter your PIN.</p>
     ${pad(v.pin, press, lock.credential ? () => passkeyUnlock(app, lock) : undefined)}
@@ -253,7 +253,7 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
     });
   };
   return html`<div class="solo">
-    <div class="solo-top"><span class="mark">ironbank</span><ib-icon name="lock"></ib-icon></div>
+    <div class="solo-top"><span class="mark">tallybound</span><ib-icon name="lock"></ib-icon></div>
     <h1 class="title">Enter your password</h1>
     <p class="lede">That was 5 wrong PINs. Your account password unlocks the app instead.</p>
     <form @submit=${submit} novalidate>
@@ -262,7 +262,7 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>Unlock</button>
     </form>
-    <p class="note">Then, you choose a new PIN. ironbank must have a connection to check the password.</p>
+    <p class="note">Then, you choose a new PIN. tallybound must have a connection to check the password.</p>
   </div>`;
 }
 
@@ -309,7 +309,7 @@ async function makePasskey(
 ): Promise<{credential: string; publicKey: string} | null> {
   const created = await navigator.credentials.create({
     publicKey: {
-      rp: {name: 'ironbank app lock'},
+      rp: {name: 'tallybound app lock'},
       user: {
         id: crypto.getRandomValues(new Uint8Array(16)),
         name: `${app.me?.username} (app lock)`,
@@ -423,7 +423,7 @@ export function lockSettings(app: App): TemplateResult {
   const note = html`<p class="help">The lock covers the app on this ${deviceWord()}. It does not encrypt the data on this ${deviceWord()}. The ${deviceWord()}'s own lock protects that data.</p>`;
   if (!lock) {
     return html`<h1 class="title">App lock</h1>
-      <p class="lede">Cover ironbank with a PIN, or your face or fingerprint, each time it opens and after time away. You set it on each device.</p>
+      <p class="lede">Cover tallybound with a PIN, or your face or fingerprint, each time it opens and after time away. You set it on each device.</p>
       ${note}${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy} @click=${turnOn}>Set an app lock</button>`;
   }

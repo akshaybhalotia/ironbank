@@ -7,7 +7,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from './app.ts';
 import {call, error} from './util.ts';
-import type {Result} from '../ironbank.ts';
+import type {Result} from '../tallybound.ts';
 import {fileName} from '../exports.ts';
 import {localDay} from '../months.ts';
 import {roleLabel} from './words.ts';

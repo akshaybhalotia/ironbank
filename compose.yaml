@@ -1,9 +1,9 @@
 # A fixed name. Thus, the data volume is the same from each folder where you run it.
-name: ironbank
+name: tallybound
 
 x-app: &app
   # Docker gets this image from the registry of GitHub. `docker compose up --build` builds it from this checkout.
-  image: ghcr.io/akshaybhalotia/ironbank:${IRONBANK_VERSION:-latest}
+  image: ghcr.io/akshaybhalotia/ironbank:${TALLYBOUND_VERSION:-latest}
   build: .
   restart: unless-stopped
   env_file:
@@ -12,20 +12,20 @@ x-app: &app
   environment:
     REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
   volumes:
-    # The database and the keys. To put them in a folder on the host, set IRONBANK_DATA_PATH (DEPLOYING.md).
-    - ${IRONBANK_DATA_PATH:-data}:/data
+    # The database and the keys. To put them in a folder on the host, set TALLYBOUND_DATA_PATH (DEPLOYING.md).
+    - ${TALLYBOUND_DATA_PATH:-data}:/data
 
 services:
   web:
     <<: *app
     volumes:
-      - ${IRONBANK_DATA_PATH:-data}:/data
-      # The backup copy, which changes all the time. If you do not use an off-site bucket, set IRONBANK_BACKUP_DIR to a
+      - ${TALLYBOUND_DATA_PATH:-data}:/data
+      # The backup copy, which changes all the time. If you do not use an off-site bucket, set TALLYBOUND_BACKUP_DIR to a
       # folder on a different disk (README, "Backups").
-      - ${IRONBANK_BACKUP_DIR:-./backups}:/backup
+      - ${TALLYBOUND_BACKUP_DIR:-./backups}:/backup
     # The default is 127.0.0.1. Use a reverse proxy on the same computer to get to the app (see the README).
     ports:
-      - "${IRONBANK_BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:8000"
+      - "${TALLYBOUND_BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:8000"
     depends_on:
       - redis
     healthcheck:
@@ -37,7 +37,7 @@ services:
 
   worker:
     <<: *app
-    command: ["python3", "-m", "celery", "-A", "ironbank", "worker", "--beat", "--loglevel", "INFO"]
+    command: ["python3", "-m", "celery", "-A", "tallybound", "worker", "--beat", "--loglevel", "INFO"]
     depends_on:
       web:
         condition: service_healthy

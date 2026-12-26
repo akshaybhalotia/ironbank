@@ -22,7 +22,7 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [
     starlight({
-      title: 'ironbank user guide',
+      title: 'tallybound user guide',
       favicon: '/favicon.png',
       sidebar,
       customCss: ['./src/styles/theme.css'],

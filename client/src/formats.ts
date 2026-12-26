@@ -233,7 +233,7 @@ type LockKind = 'password' | 'recovery';
  * @returns The associated data.
  */
 const umkAd = (kind: LockKind, userId: Bytes) =>
-  wire.concat(te.encode(`ironbank/umk-by-${kind}/v1`), userId);
+  wire.concat(te.encode(`tallybound/umk-by-${kind}/v1`), userId);
 /**
  * Lock a user master key with the password key or the recovery key.
  *
@@ -284,7 +284,7 @@ export type KeyBundle = {
  * @returns The associated data.
  */
 const bundleAd = (userId: Bytes) =>
-  wire.concat(te.encode('ironbank/key-bundle/v1'), userId);
+  wire.concat(te.encode('tallybound/key-bundle/v1'), userId);
 
 /**
  * Lock the key bundle with the user master key.
@@ -395,7 +395,7 @@ function openEpochBox(keys: Map<number, Bytes>, box: Bytes, ad: Bytes): Bytes {
  * @returns The associated data.
  */
 const roleAd = (ws: Bytes, roleId: Bytes) =>
-  wire.concat(te.encode('ironbank/role-name/v1'), ws, roleId);
+  wire.concat(te.encode('tallybound/role-name/v1'), ws, roleId);
 /**
  * Encrypt the name of a role.
  *

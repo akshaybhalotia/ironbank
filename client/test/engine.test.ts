@@ -625,12 +625,12 @@ test(
       "the server's VAPID key, for the browser to subscribe with"
     );
     await device.engine.savePushSubscription({
-      endpoint: 'https://push.example.test/ironbank',
+      endpoint: 'https://push.example.test/tallybound',
       keys: {p256dh: 'BPk', auth: 'xyz'},
     });
     const sent = device.requests.length;
     await device.engine.savePushSubscription({
-      endpoint: 'https://push.example.test/ironbank',
+      endpoint: 'https://push.example.test/tallybound',
       keys: {p256dh: 'BPk', auth: 'xyz'},
     });
     assert.equal(
@@ -4175,7 +4175,7 @@ test(
 );
 
 test(
-  'debts between members (step 4, part 2): a split as its parts, told to whoever it names; netted, part-paid by transfer, then settled outside ironbank to All square',
+  'debts between members (step 4, part 2): a split as its parts, told to whoever it names; netted, part-paid by transfer, then settled outside tallybound to All square',
   opts,
   async () => {
     const {earner, ws} = await household();
@@ -4279,7 +4279,7 @@ test(
       'the money moved'
     );
 
-    // Partner settles the rest outside ironbank, as one of the two (4a).
+    // Partner settles the rest outside tallybound, as one of the two (4a).
     // The result is "All square".
     await s.syncAll();
     await s.settleUp(ws, {
@@ -5910,7 +5910,7 @@ test(
     assert.equal((await e.exportStatus(ws, today)).backedUp, false);
 
     const zipped = await e.exportData(ws, 'csv', today);
-    assert.equal(zipped.name, `ironbank-Personal-${today}.zip`);
+    assert.equal(zipped.name, `tallybound-Personal-${today}.zip`);
     const text = new TextDecoder().decode(zipped.bytes);
     assert.equal(text.slice(0, 2), 'PK');
     for (const file of [
@@ -6391,10 +6391,10 @@ async function uploadSpoiled(
   if (piece) (sealed = sealed.slice())[sealed.length - 30] ^= 1;
   const sig = snap.signature(sealed, me.deviceSignSk, w.id, seq, epoch);
   await e.api.upload(`workspaces/${f.uuidText(w.id)}/snapshots`, sealed, {
-    'X-Ironbank-Seq': String(seq),
-    'X-Ironbank-Epoch': String(epoch),
-    'X-Ironbank-Device': f.uuidText(me.deviceId),
-    'X-Ironbank-Signature': wire.b64e(sig),
+    'X-Tallybound-Seq': String(seq),
+    'X-Tallybound-Epoch': String(epoch),
+    'X-Tallybound-Device': f.uuidText(me.deviceId),
+    'X-Tallybound-Signature': wire.b64e(sig),
   });
   return seq;
 }

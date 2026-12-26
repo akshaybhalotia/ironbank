@@ -83,7 +83,7 @@ await writeFile(
   `import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: ".", outputDir: "/tmp/device-results", reporter: [["list"]], workers: 1, timeout: 300_000, expect: { timeout: 10_000 },
-  use: { baseURL: process.env.IRONBANK_DEVICE_URL, ignoreHTTPSErrors: true },
+  use: { baseURL: process.env.TALLYBOUND_DEVICE_URL, ignoreHTTPSErrors: true },
   projects: [{ name: "iphone", use: { ...devices["Desktop Safari"] } }],
 });
 `

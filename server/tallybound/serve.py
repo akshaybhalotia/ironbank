@@ -1,10 +1,10 @@
 """Start the container. The runtime image has no shell.
 
-- ``python3 -m ironbank.serve``: do the migrations. Then run the server as a
+- ``python3 -m tallybound.serve``: do the migrations. Then run the server as a
   child process of Litestream (if the config has a backup).
-- ``python3 -m ironbank.serve app``: run only the server. Litestream starts
+- ``python3 -m tallybound.serve app``: run only the server. Litestream starts
   this command.
-- ``python3 -m ironbank.serve restore``: build the database again from the
+- ``python3 -m tallybound.serve restore``: build the database again from the
   backup, if the data volume has no database.
 """
 
@@ -15,12 +15,12 @@ from pathlib import Path
 
 LITESTREAM = "/usr/local/bin/litestream"
 BACKUP_DIR = Path("/backup")
-log = logging.getLogger("ironbank.serve")
+log = logging.getLogger("tallybound.serve")
 
 
 def _setup():
     """Prepare Django in this process."""
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "ironbank.settings")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tallybound.settings")
     import django
 
     django.setup()
@@ -33,7 +33,7 @@ def _writable(path: Path) -> bool:
     :returns: True if the app can write a test file there and remove it.
     """
     try:
-        probe = path / ".ironbank-write-test"
+        probe = path / ".tallybound-write-test"
         probe.write_text("ok")
         probe.unlink()
         return True
@@ -60,7 +60,7 @@ def litestream_config(db_path: Path, data_dir: Path) -> Path | None:
         # ``LITESTREAM_ACCESS_KEY_ID`` and ``LITESTREAM_SECRET_ACCESS_KEY``.
         replica = "      - url: ${LITESTREAM_REPLICA_URL}\n"
     elif BACKUP_DIR.is_dir() and _writable(BACKUP_DIR):
-        replica = f"      - type: file\n        path: {BACKUP_DIR / 'ironbank'}\n"
+        replica = f"      - type: file\n        path: {BACKUP_DIR / 'tallybound'}\n"
     else:
         if BACKUP_DIR.is_dir():
             log.warning(
@@ -98,7 +98,7 @@ def serve():
         if value > cores:
             log.warning(
                 "%s=%s is more than the %s CPU cores of this computer. A higher "
-                "value does not make ironbank faster. See the README.",
+                "value does not make tallybound faster. See the README.",
                 name,
                 value,
                 cores,
@@ -115,7 +115,7 @@ def serve():
             "-config",
             str(config),
             "-exec",
-            f"{sys.executable} -m ironbank.serve app",
+            f"{sys.executable} -m tallybound.serve app",
         ]
         os.execv(LITESTREAM, args)  # noqa: S606
     log.warning(
@@ -126,13 +126,13 @@ def serve():
 
 
 def app():
-    """Run the web server (uvicorn) with the settings of ironbank."""
+    """Run the web server (uvicorn) with the settings of tallybound."""
     _setup()
     import uvicorn
     from django.conf import settings
 
     uvicorn.run(
-        "ironbank.asgi:application",
+        "tallybound.asgi:application",
         # The server is in the container. Compose publishes the port on
         # 127.0.0.1 only.
         host="0.0.0.0",  # noqa: S104

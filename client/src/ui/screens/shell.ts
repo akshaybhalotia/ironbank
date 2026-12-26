@@ -193,7 +193,7 @@ const TABS: Array<[path: string, label: string, icon: string]> = [
  */
 export function shell(app: App): TemplateResult {
   const screen = ROUTES.find(([re]) => re.test(app.path))?.[1] ?? notFound;
-  document.title = screen.title ? `${screen.title} · ironbank` : 'ironbank';
+  document.title = screen.title ? `${screen.title} · tallybound` : 'tallybound';
   const status = !app.online
     ? 'Offline'
     : app.checking
@@ -283,7 +283,7 @@ const meta = (w: Workspace): TemplateResult => {
   if (w.status === 'unverifiable')
     return html`<span class="meta bad">Cannot verify. Syncing stopped</span>`;
   if (w.status === 'update_app')
-    return html`<span class="meta next">Needs a newer ironbank. Reload to update</span>`;
+    return html`<span class="meta next">Needs a newer tallybound. Reload to update</span>`;
   if (w.status === 'gone')
     return html`<span class="meta">Not on the server any more. This device keeps your copy</span>`;
   return html`<span class="meta">${w.kind === 'personal' ? 'Just you' : 'A household'}</span>`;
@@ -406,20 +406,20 @@ function updateNotice(app: App): TemplateResult {
   const c = app.updateCheck;
   const reload = html`<button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Reload</button>`;
   if (c?.state === 'not-release') {
-    return html`<div class="notice"><i></i><p>This update is not a published ironbank release. Possibly, a person changed it on the server.</p>
+    return html`<div class="notice"><i></i><p>This update is not a published tallybound release. Possibly, a person changed it on the server.</p>
       <button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Use it anyway</button><button class="link" @click=${() => {
         app.updateHidden = true;
         app.requestUpdate();
       }}>Not now</button></div>`;
   }
   if (!c)
-    return html`<div class="notice info"><i></i><p>A new version of ironbank is ready. Checking it…</p></div>`;
+    return html`<div class="notice info"><i></i><p>A new version of tallybound is ready. Checking it…</p></div>`;
   const line =
     c.state === 'release'
-      ? `ironbank ${c.version} is ready, a published release.`
+      ? `tallybound ${c.version} is ready, a published release.`
       : c.state === 'unchecked'
-        ? 'A new version of ironbank is ready. ironbank could not check it against the published releases.'
-        : 'A new version of ironbank is ready.';
+        ? 'A new version of tallybound is ready. tallybound could not check it against the published releases.'
+        : 'A new version of tallybound is ready.';
   return html`<div class="notice info"><i></i><p>${line}</p>${reload}</div>`;
 }
 
@@ -449,7 +449,7 @@ function notices(app: App): TemplateResult | typeof nothing {
     );
   if (w?.syncFailure && app.online)
     out.push(
-      html`<div class="notice info"><i></i><p>Could not sync ${wsName(w)}. ironbank tries again in a minute.</p><button class="link" @click=${() => call('syncAll').catch(() => {})}>Try now</button></div>`
+      html`<div class="notice info"><i></i><p>Could not sync ${wsName(w)}. tallybound tries again in a minute.</p><button class="link" @click=${() => call('syncAll').catch(() => {})}>Try now</button></div>`
     );
   if (w?.serverProblems)
     out.push(
@@ -461,7 +461,7 @@ function notices(app: App): TemplateResult | typeof nothing {
     );
   if (w?.status === 'update_app')
     out.push(
-      html`<div class="notice info"><i></i><p>${wsName(w)} must have a newer version of ironbank to continue to sync.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`
+      html`<div class="notice info"><i></i><p>${wsName(w)} must have a newer version of tallybound to continue to sync.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`
     );
   return out.length ? html`${out.slice(0, 2)}` : nothing;
 }

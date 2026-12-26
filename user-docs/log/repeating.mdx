@@ -7,7 +7,7 @@ A repeating entry is a rule that adds the same entry again on each date. Example
 
 ## How it works
 
-- **A rule and its first entry.** When you turn on **Repeats** on a new entry, ironbank saves the entry and a rule. The rule then makes the next entries.
+- **A rule and its first entry.** When you turn on **Repeats** on a new entry, tallybound saves the entry and a rule. The rule then makes the next entries.
 - **Kinds that repeat.** Spends, income, transfers and EMIs can repeat. Refunds cannot repeat.
 - **How often.** A rule repeats every 1 to 999 days, weeks, months or years, from the date of the first entry.
   - A rule from the 29th, 30th or 31st goes to the last day of a shorter month.
@@ -17,7 +17,7 @@ A repeating entry is a rule that adds the same entry again on each date. Example
 - **Posts by itself, or asks first.**
   - A rule that posts by itself adds the entry on its day, at 00:05 in the time zone of the device that made the rule.
   - A rule that asks first shows a card at the top of the Log on its day. The entry is not added until a member confirms it.
-  - An EMI rule always asks first. On the day, ironbank calculates the amount and the split of the EMI.
+  - An EMI rule always asks first. On the day, tallybound calculates the amount and the split of the EMI.
 - **The amount of a card.** A card shows the amount of the last entry of the rule ("as last time").
 - **The server holds the next entries.** The devices put the entries of the next 60 days on the server. The server adds each entry on its day, also when no device is online.
 - **When a date cannot post.** If an entry is not correct on its day, for example because its account is closed, the rule stops. The Log shows "Repeating stopped: it did not post on [date]".
@@ -48,7 +48,7 @@ The line below the fields tells the plan:
 
 - A rule that posts by itself: for example, "Every month on the 1st, from 1 Dec. Each posts by itself on its day."
 - With **Ask me first** on: "Each waits at the top of the Log for a yes."
-- For an EMI: "Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and ironbank calculates its amount and split on that day."
+- For an EMI: "Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and tallybound calculates its amount and split on that day."
 
 **Repeats** is only on a new entry. It is not on a transfer for a long-term budget head, or on an EMI that comes from a transfer.
 
@@ -139,7 +139,7 @@ To bring back a deleted rule, open its history and tap **Restore**. See [History
 - The entries of a rule are usual entries. Edit or delete each one from the [Log](/log/the-log).
 - The Log shows a row when a member makes, changes, stops, deletes or restores a rule. A tap on that row opens the page of the rule.
 - An entry that a rule posted says "Posted by itself" in the Log. An entry that a member confirmed says "Confirmed by [member]".
-- ironbank does not send the EMI [reminder](/notifications/reminders) for a loan that a repeating EMI pays.
+- tallybound does not send the EMI [reminder](/notifications/reminders) for a loan that a repeating EMI pays.
 - A rule needs a connection to make, change, skip, stop or delete. See [Offline and sync](/data/offline-and-sync).
 
 ## Limits

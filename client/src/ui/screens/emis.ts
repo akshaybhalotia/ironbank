@@ -8,7 +8,7 @@
 // An EMI must have a connection, as a transfer must.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
 import {
   byLine,
@@ -505,7 +505,7 @@ function stillThere(app: App, transfer: EmiEntry): void {
   app.error = '';
   app.openSheet(
     () => html`<h2 class="title small">The transfer is not deleted</h2>
-    <p>ironbank saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice.</p>
+    <p>tallybound saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>

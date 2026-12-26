@@ -384,7 +384,7 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# ironbank
+# tallybound
 /data/
 /backups/
 

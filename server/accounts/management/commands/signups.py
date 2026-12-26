@@ -11,7 +11,7 @@ class Command(BaseCommand):
 
     help = (
         "Show or change if new persons can sign up: on, off or default (use "
-        "IRONBANK_ALLOW_SIGNUPS)."
+        "TALLYBOUND_ALLOW_SIGNUPS)."
     )
 
     def add_arguments(self, parser):
@@ -33,7 +33,7 @@ class Command(BaseCommand):
             row.allow_signups = {"on": True, "off": False, "default": None}[state]
             row.save()
         source = (
-            "IRONBANK_ALLOW_SIGNUPS"
+            "TALLYBOUND_ALLOW_SIGNUPS"
             if (ServerSettings.objects.first() or ServerSettings()).allow_signups
             is None
             else "this command"

@@ -1,4 +1,4 @@
-"""Hold the middleware of ironbank.
+"""Hold the middleware of tallybound.
 
 - ``RevokedDevice`` ends the sessions of revoked devices.
 - ``RenewSession`` keeps the sessions of devices in use.
@@ -106,7 +106,7 @@ CONSOLE_FILE = re.compile(r"^/assets/console-[A-Z0-9]{8}\.js(\.map)?$")
 
 class LeaveOutConsole:
     """Do not send the file of the SQL console if the installation does not
-    have the console (``IRONBANK_SQL_CONSOLE``)."""
+    have the console (``TALLYBOUND_SQL_CONSOLE``)."""
 
     def __init__(self, get_response):
         """Keep the next handler of the request.

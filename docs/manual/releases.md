@@ -34,7 +34,7 @@ This page gives the work around a release: the checks before it, the steps of th
 | The checks by hand on a phone | Same as above | [TESTING.md, "Checks by hand on a phone"](../../TESTING.md#checks-by-hand-on-a-phone) |
 | The time of Argon2id | The release changes the Argon2id settings (`KDF` in `client/src/engine.ts`, `MIN_OPSLIMIT` and `MIN_MEMLIMIT` in `server/accounts/views.py`) | `bin/device check argon`, and [TESTING.md, "Argon2id on slower devices"](../../TESTING.md#argon2id-on-slower-devices) |
 | The migrations | Each release | `bin/run python3 manage.py makemigrations --check --dry-run` must tell that there are no changes |
-| The rules version | The release changes the content rules | `git grep -n 'RULES_VERSION = ' -- client/src/content.ts server/ironbank/settings.py` must show the same number for `RULES_VERSION` and `MAX_RULES_VERSION` |
+| The rules version | The release changes the content rules | `git grep -n 'RULES_VERSION = ' -- client/src/content.ts server/tallybound/settings.py` must show the same number for `RULES_VERSION` and `MAX_RULES_VERSION` |
 | `MIN_RULES_VERSION` | Earlier apps must not write changes again | Read [Changes to data and formats, "The content rules"](data-changes.md#the-content-rules) |
 | The docs of a change to `compose.yaml`, the settings or the release workflow | The release has such a change | README "Settings", DEPLOYING.md and RELEASING.md tell about it ([Work on the docs, "Which docs to change"](docs-work.md#which-docs-to-change)) |
 
@@ -91,7 +91,7 @@ Do these items one time, before the first tag:
 **Steps:**
 1. Do the checks in [RELEASING.md, "Check the release"](../../RELEASING.md#check-the-release).
 2. On the test machine, download `compose.yaml` from the tag: `curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/v<version>/compose.yaml`.
-3. Set `IRONBANK_VERSION=<version>` in `.env`. Then start it: `docker compose up -d`.
+3. Set `TALLYBOUND_VERSION=<version>` in `.env`. Then start it: `docker compose up -d`.
 4. Do the checks in [DEPLOYING.md, "Check that it works"](../../DEPLOYING.md#check-that-it-works).
 5. Sign in. Then open `/api/v1/status` in the same browser.
 6. On the device, wait until the app tells you about the new version. Then read the text of the update.

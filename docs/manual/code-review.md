@@ -1,6 +1,6 @@
 # Examine a pull request
 
-This page tells how to examine a pull request in ironbank. It tells how to get the pull request on your computer, what CI examines and what it does not examine. Then it gives a general checklist, and a checklist for each type of change.
+This page tells how to examine a pull request in tallybound. It tells how to get the pull request on your computer, what CI examines and what it does not examine. Then it gives a general checklist, and a checklist for each type of change.
 
 - [Get a pull request on your computer](#get-a-pull-request-on-your-computer)
 - [What CI examines, and what it does not](#what-ci-examines-and-what-it-does-not)
@@ -25,20 +25,20 @@ This page tells how to examine a pull request in ironbank. It tells how to get t
 
 **Steps:**
 1. Get the most recent remote branches: `git fetch origin`.
-2. Make a worktree from `main`: `git worktree add ../ironbank-pr-<number> origin/main`.
-3. Go into the worktree: `cd ../ironbank-pr-<number>`.
+2. Make a worktree from `main`: `git worktree add ../tallybound-pr-<number> origin/main`.
+3. Go into the worktree: `cd ../tallybound-pr-<number>`.
 4. Get the branch of the pull request: `gh pr checkout <number>`.
 5. Install the packages of the app in this worktree: `bin/npm ci`. Do not use a link to the `node_modules` of a different checkout.
 6. Read the diff against `main`: `git diff origin/main...HEAD`.
 7. Run the checks that are necessary for the change ([The daily loop, "The checks for each change"](daily-loop.md#the-checks-for-each-change)).
-8. When you finish, go back to your checkout and remove the worktree: `git worktree remove ../ironbank-pr-<number>`.
+8. When you finish, go back to your checkout and remove the worktree: `git worktree remove ../tallybound-pr-<number>`.
 9. Remove the local branch: `git branch -D <branch>`.
 
 **Result:** the worktree has the commits of the pull request on top of the branch of the author. The tests run on that code.
 
 **If it fails:**
 - **`gh pr checkout` stops because a local branch has the same name:** use `gh pr checkout <number> --branch pr-<number>`.
-- **`git worktree remove` refuses:** the worktree has files that are not committed. Make sure that they are not necessary. Then use `git worktree remove --force ../ironbank-pr-<number>`.
+- **`git worktree remove` refuses:** the worktree has files that are not committed. Make sure that they are not necessary. Then use `git worktree remove --force ../tallybound-pr-<number>`.
 - **The pull request comes from a fork:** `gh pr checkout` gets the branch of the fork. Do not push to it unless the author lets maintainers make changes.
 
 ## What CI examines, and what it does not
@@ -77,13 +77,13 @@ Do these checks for each pull request:
 
 ## Server views
 
-The views are in `server/accounts/views.py`, `server/accounts/devices.py`, `server/accounts/passkeys.py`, `server/workspaces/views.py`, `server/push/views.py` and `server/ironbank/views.py`. The helpers are in `server/ironbank/http.py`.
+The views are in `server/accounts/views.py`, `server/accounts/devices.py`, `server/accounts/passkeys.py`, `server/workspaces/views.py`, `server/push/views.py` and `server/tallybound/views.py`. The helpers are in `server/tallybound/http.py`.
 
-- [ ] **The decorator:** each JSON view uses `@api(...)` from `server/ironbank/http.py`, with only the methods that it accepts.
+- [ ] **The decorator:** each JSON view uses `@api(...)` from `server/tallybound/http.py`, with only the methods that it accepts.
 - [ ] **The sign-in:** the view keeps `auth=True` (the default). Only the views before a sign-in use `auth=False`, for example `setup`, `salt`, `signup`, `signin` and `reset_signin` in `server/accounts/views.py`.
 - [ ] **The membership:** a view for a workspace gets the membership with `_membership` (`server/workspaces/views.py`). It does not trust a workspace ID from the request alone.
 - [ ] **CSRF:** no view uses `csrf_exempt`. `CsrfViewMiddleware` examines each request that changes data. The `api` decorator sends the token in the `X-CSRFToken` header, because the database worker cannot read cookies.
-- [ ] **Sensitive actions (D6):** a view for an action in [protocol.md, "D6"](../../protocol.md#d6-sensitive-actions-need-the-password-or-a-passkey-again) uses `require_recent_reauth` (`server/accounts/views.py`). The time limit is `REAUTH_WINDOW_SECONDS` in `server/ironbank/settings.py` (5 minutes). A test uses `stale_reauth` from `server/ironbank/testing.py` to show the refusal (`reauth_required`).
+- [ ] **Sensitive actions (D6):** a view for an action in [protocol.md, "D6"](../../protocol.md#d6-sensitive-actions-need-the-password-or-a-passkey-again) uses `require_recent_reauth` (`server/accounts/views.py`). The time limit is `REAUTH_WINDOW_SECONDS` in `server/tallybound/settings.py` (5 minutes). A test uses `stale_reauth` from `server/tallybound/testing.py` to show the refusal (`reauth_required`).
 - [ ] **Rate limits:** a view where a person can try many passwords, codes or usernames counts its requests with `rate_limit` or `too_many`. No other limit uses the same bucket name. The key is the IP address (`client_ip`), the user or the two. `settings_e2e.py` turns the limits off for `bin/e2e`, thus only the server tests can test a limit.
 - [ ] **Error codes:** each error is an `ApiError(status, code, message)`. The code is stable, because the app reads it. A new code has lower-case letters and underscores. The message is in STE ([STYLE.md, "Simplified Technical English"](../../STYLE.md#simplified-technical-english)).
 - [ ] **Changed messages:** if a message changes, the engine tests that look for the text change too (`client/test/engine.test.ts`).
@@ -96,13 +96,13 @@ The views are in `server/accounts/views.py`, `server/accounts/devices.py`, `serv
 
 ## The engine and the protocol
 
-The engine is in `client/src/engine.ts`, `client/src/workspace.ts`, `client/src/wire.ts`, `client/src/formats.ts` and `client/src/rules.ts`. The server side is in `server/ironbank/wire.py`, `server/workspaces/projection.py` and `server/workspaces/log.py`.
+The engine is in `client/src/engine.ts`, `client/src/workspace.ts`, `client/src/wire.ts`, `client/src/formats.ts` and `client/src/rules.ts`. The server side is in `server/tallybound/wire.py`, `server/workspaces/projection.py` and `server/workspaces/log.py`.
 
 - [ ] **The two sides agree:** a change to `server/workspaces/projection.py` has the same change at the same position in `client/src/rules.ts`, and the opposite. The two give the same codes.
 - [ ] **The vectors:** a change to the control rules or the wire format changes `spec/vectors/` with the script, not by hand ([Changes to data and formats](data-changes.md)). A change to the vectors with no protocol change is a problem.
-- [ ] **The rules version:** a change to the content rules increases `RULES_VERSION` (`client/src/content.ts`) and `MAX_RULES_VERSION` (`server/ironbank/settings.py`) to the same number.
+- [ ] **The rules version:** a change to the content rules increases `RULES_VERSION` (`client/src/content.ts`) and `MAX_RULES_VERSION` (`server/tallybound/settings.py`) to the same number.
 - [ ] **Signed bytes:** the code examines a signature on the bytes as they came. It does not decode and encode them again first ([protocol.md, "Building blocks"](../../protocol.md#building-blocks)).
-- [ ] **Labels:** each new signature, MAC or box has its own label with a version, for example `ironbank/<name>/v1`. A changed format gets a new label, not new bytes under the earlier label.
+- [ ] **Labels:** each new signature, MAC or box has its own label with a version, for example `tallybound/<name>/v1`. A changed format gets a new label, not new bytes under the earlier label.
 - [ ] **Readers:** the code reads data from SQLite, the log, the server, other tabs and events with the readers in `client/src/check.ts`. It uses no type assertion (`x as T`) to make a type narrower ([STYLE.md, "Data that the compiler cannot see"](../../STYLE.md#data-that-the-compiler-cannot-see)).
 - [ ] **No clock in validity:** a rule uses only earlier entries in the log. It does not use `client_time`, the clock of the device or local data.
 - [ ] **Calls from pages:** a new engine method that a page uses is in `CALLS` in `client/src/worker.ts`. It is also in `SAFE_AGAIN` only if a second run causes no problem.
@@ -178,4 +178,4 @@ The screens are in `client/src/ui/screens/`. The routes are in `client/src/ui/sc
 - [ ] **What the server sees:** the change does not give the server more metadata than [protocol.md, "What the server admin can still see and do"](../../protocol.md#what-the-server-admin-can-still-see-and-do) lists. If it does, that section changes in the same pull request, with agreement.
 - [ ] **Push:** a notification from the server has no names or amounts. Its text is set in the service worker ([protocol.md, "Push notifications"](../../protocol.md#push-notifications)).
 - [ ] **Trust:** the change does not make the app trust data from the server that it can examine. Examples are a signature, a commitment or a hash ([protocol.md, "Threat model"](../../protocol.md#threat-model)).
-- [ ] **Limits:** the change keeps what [SECURITY.md, "What ironbank protects, and what it can't"](../../SECURITY.md#what-ironbank-protects-and-what-it-cannot-protect) tells.
+- [ ] **Limits:** the change keeps what [SECURITY.md, "What tallybound protects, and what it can't"](../../SECURITY.md#what-tallybound-protects-and-what-it-cannot-protect) tells.

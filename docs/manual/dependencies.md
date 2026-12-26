@@ -1,6 +1,6 @@
 # Dependencies and images
 
-This page tells how to add or change a dependency of ironbank. A dependency is a Python package, an npm package, a base image, a service image or a GitHub Action. It also tells how to keep the image reproducible, and what to do when the `reproducible` job of CI fails.
+This page tells how to add or change a dependency of tallybound. A dependency is a Python package, an npm package, a base image, a service image or a GitHub Action. It also tells how to keep the image reproducible, and what to do when the `reproducible` job of CI fails.
 
 - [Dependabot](#dependabot)
 - [Python packages](#python-packages)
@@ -331,8 +331,8 @@ The same commit builds the same image. A person can build a release again and co
 2. Compare the two lines `first:` and `again:`. If the `config` digests are the same, only the compression is different.
 3. Read the output of `compare_images.py` below these lines (see the table below).
 4. To do the same check on your computer, commit your change first. `bin/reproduce` builds only the commit.
-5. Build one time: `IRONBANK_REPRODUCE_DIR=$PWD/.repro/first bin/reproduce`.
-6. Build again with no cache: `IRONBANK_REPRODUCE_DIR=$PWD/.repro/again bin/reproduce --no-cache`.
+5. Build one time: `TALLYBOUND_REPRODUCE_DIR=$PWD/.repro/first bin/reproduce`.
+6. Build again with no cache: `TALLYBOUND_REPRODUCE_DIR=$PWD/.repro/again bin/reproduce --no-cache`.
 7. Compare the two archives: `bin/run python3 ../.github/scripts/compare_images.py ../.repro/first/image.tar ../.repro/again/image.tar`.
 8. Find the stage of `Dockerfile` that writes the files that are different. Correct that step.
 9. Remove the archives: `rm -rf .repro`.

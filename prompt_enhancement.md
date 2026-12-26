@@ -1,6 +1,6 @@
 # Prompt enhancement: planning notes
 
-This file is the decision record for ironbank. It changes `init_prompt.md` and `architecture.md` into a specification that we can build. These two files keep their first content, as the start point (`architecture.md` has a note about the changes). When we wrote this file, nothing was built. `build.md` records the build.
+This file is the decision record for tallybound. It changes `init_prompt.md` and `architecture.md` into a specification that we can build. These two files keep their first content, as the start point (`architecture.md` has a note about the changes). When we wrote this file, nothing was built. `build.md` records the build.
 
 The Decisions section at the end of this file is the primary record. The sections before it are the initial findings and questions, which we keep as history. If these sections say **open** or **proposed**, or if they do not agree with a decision, the Decisions section is correct. `todo.md` gives a list of all the items that we keep for a subsequent time.
 
@@ -32,7 +32,7 @@ The Decisions section at the end of this file is the primary record. The section
 
 ## A. Architecture conflicts (notes vs Meal Planner decisions)
 
-| # | `architecture.md` says | Meal Planner decided | Proposed for ironbank |
+| # | `architecture.md` says | Meal Planner decided | Proposed for tallybound |
 |---|---|---|---|
 | A1 | Encryption on the client, the data stays with the client, as in 1Password | Data on the server (the home server is the "device"), encrypted at rest with Active Record encryption, no client E2EE | **open.** The same as Meal Planner, if a hosted server or a server for many households is not a goal. Client E2EE prevents server-side reports, recurring entries and search, and this app uses these items much. |
 | A2 | Always in sync, as in Linear | Live updates through Turbo Streams / Solid Cable, no offline-first engine | **open.** The same, and possibly also an offline queue that can only *add* spends (A7). |
@@ -104,7 +104,7 @@ Hosting
 Purpose: only to know how the current system works (structure, formulas, flows). The sheets are **not** a target or a benchmark. The numbers in them are never read, quoted, recorded here or saved to memory.
 
 Method (proposed):
-1. You download each sheet as `.xlsx` (File → Download → Microsoft Excel) into a folder that is not in a repo, for example `~/ironbank-reference/`.
+1. You download each sheet as `.xlsx` (File → Download → Microsoft Excel) into a folder that is not in a repo, for example `~/tallybound-reference/`.
 2. A small Python script (standard library only, no installation, kept outside the repo) reads each `.xlsx`. It writes a masked map to a text file, and never to the terminal:
    - It reads only the tabs that you name (an allowlist, and it does not read hidden tabs).
    - For formula cells, it writes only the formula text, and never the cached result.
@@ -113,7 +113,7 @@ Method (proposed):
    - The export puts each function that only Sheets has in a wrapper, with a cached fallback value. The script keeps the initial formula text and removes the fallback.
    - For errors, it prints a fixed message, and never the contents of cells.
 3. First, the script runs on a workbook with invented data, to examine how it masks the data. Then you look quickly at the real output file. I read it only after that. I never open the `.xlsx`.
-4. Delete `~/ironbank-reference/` and the output file when we finish.
+4. Delete `~/tallybound-reference/` and the output file when we finish.
 
 Caveats:
 - Numbers that are typed in formulas (for example `=B2*0.18`) stay visible as a part of the logic. If you want, the script can also mask them.
@@ -247,9 +247,9 @@ These decisions are final, after nine rounds of questions.
 - This file records the decisions.
 - Long-form usage docs can go in the GitHub Wiki.
 - Install: one `compose.yaml` with three services (see Architecture). Secrets (`DJANGO_SECRET_KEY`, `VAPID_*`) are generated into the data volume on first boot, if they are not set in `.env`. If you lose these secrets, you lose no data.
-- Settings go in `.env`. Names: `IRONBANK_*` for the app, `DJANGO_*` for Django settings, and standard tools keep their names (`WEB_CONCURRENCY`, `CELERY_WORKER_CONCURRENCY`, `REDIS_URL`, `VAPID_*`, `LITESTREAM_*`). Rails internals do not come into this app.
+- Settings go in `.env`. Names: `TALLYBOUND_*` for the app, `DJANGO_*` for Django settings, and standard tools keep their names (`WEB_CONCURRENCY`, `CELERY_WORKER_CONCURRENCY`, `REDIS_URL`, `VAPID_*`, `LITESTREAM_*`). Rails internals do not come into this app.
   - The README documents each setting, also the settings that have defaults: the default, how the setting works and how to override it. For example, Compose sets `REDIS_URL` so that it points to the queue service.
-  - No SSL variables: `IRONBANK_URL` decides. With `https://`, the app trusts the HTTPS header of the reverse proxy, marks cookies as secure, sends HSTS and redirects HTTP. With `http://localhost`, the app does none of these. With all other `http://` addresses, the app refuses to start, and it refers to the README.
+  - No SSL variables: `TALLYBOUND_URL` decides. With `https://`, the app trusts the HTTPS header of the reverse proxy, marks cookies as secure, sends HSTS and redirects HTTP. With `http://localhost`, the app does none of these. With all other `http://` addresses, the app refuses to start, and it refers to the README.
   - By default, the port is published on `127.0.0.1`, so only a proxy on the same machine can get to it. The README tells how to change this for a proxy on a different machine.
   - Concurrency: `WEB_CONCURRENCY` and `CELERY_WORKER_CONCURRENCY` have a default of 2. There is no hard maximum. The README recommends web ≤ CPU cores and worker 1–2. If one of the two is more than the number of cores, the app logs a warning at boot.
 - Images: our image builds on the hardened Python image of Docker (CI logs in to pull it, and users pull our image from GHCR with no login). The queue uses the official `valkey` image. (Changed 2026-12-25: the queue uses `dhi.io/valkey:9`, the hardened Valkey image of Docker, in `compose.yaml`.)
@@ -340,7 +340,7 @@ These decisions are final, after nine rounds of questions.
 **Design**
 - Handwritten style only for headings and decoration.
 - A monospace font (OFL license) for amounts, aligned on the right.
-- Keep the name "ironbank", with an original logo.
+- The first name was "ironbank". On 2026-12-26 the name changed to "tallybound", with a new logo that is not a copy of a known logo.
 
 **Migration:** start clean with opening balances. No import of history.
 

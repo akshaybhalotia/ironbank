@@ -7,27 +7,27 @@
 #   - The phone is unlocked, Safari is in front, and Web Inspector is on.
 #   - The phone trusts the local CA.
 #   - ios_webkit_debug_proxy and mkcert (Homebrew) are on this Mac.
-# The test server runs at the .local name of this Mac, with HTTPS, on port 8443 or IRONBANK_DEVICE_PORT.
+# The test server runs at the .local name of this Mac, with HTTPS, on port 8443 or TALLYBOUND_DEVICE_PORT.
 # A new port is a new origin. Thus, the pages on that origin do not have the data that Safari kept, such as the app lock.
 set -eu
 cd "$(dirname "$0")/.."
 mode="${1:-tests}"; [ $# -gt 0 ] && shift
-certs="${IRONBANK_DEVICE_CERTS:-$HOME/Library/Application Support/ironbank-device-tests}"
+certs="${TALLYBOUND_DEVICE_CERTS:-$HOME/Library/Application Support/tallybound-device-tests}"
 host="$(scutil --get LocalHostName).local"
-port="${IRONBANK_DEVICE_PORT:-8443}"
+port="${TALLYBOUND_DEVICE_PORT:-8443}"
 url="https://$host:$port"
 [ -f "$certs/server.pem" ] || { mkdir -p "$certs"; (cd "$certs" && mkcert -cert-file server.pem -key-file server-key.pem "$host" localhost); echo "On the phone, trust $(mkcert -CAROOT)/rootCA.pem (README). Then run this script again."; exit 1; }
 curl -s -m 2 http://localhost:9222/json >/dev/null || { (ios_webkit_debug_proxy -c null:9221,:9222-9322 >/dev/null 2>&1 &); sleep 3; }
 
 bin/npm run build -- --gallery >/dev/null
 bin/npm node device/build.ts >/dev/null
-docker build -q --target build -t ironbank-build . >/dev/null
-docker rm -f ironbank-device-server ironbank-device-proxy >/dev/null 2>&1 || true
+docker build -q --target build -t tallybound-build . >/dev/null
+docker rm -f tallybound-device-server tallybound-device-proxy >/dev/null 2>&1 || true
 # The server reads dist/ when it starts. Thus, the script starts the server after each build.
-docker run -d --rm --name ironbank-device-server -p "$port":8443 -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data -e VAPID_SUBJECT=mailto:ironbank@example.com \
-  -e IRONBANK_URL="$url" -e IRONBANK_ALLOW_SIGNUPS=true -e IRONBANK_SQL_CONSOLE=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
-  ironbank-build python3 -m ironbank.serve >/dev/null
-docker run -d --rm --name ironbank-device-proxy --network container:ironbank-device-server -v "$PWD/client/device":/p:ro \
+docker run -d --rm --name tallybound-device-server -p "$port":8443 -v "$PWD":/repo -w /repo/server -e TALLYBOUND_DATA_DIR=/tmp/data -e VAPID_SUBJECT=mailto:tallybound@example.com \
+  -e TALLYBOUND_URL="$url" -e TALLYBOUND_ALLOW_SIGNUPS=true -e TALLYBOUND_SQL_CONSOLE=true -e DJANGO_SETTINGS_MODULE=tallybound.settings_e2e \
+  tallybound-build python3 -m tallybound.serve >/dev/null
+docker run -d --rm --name tallybound-device-proxy --network container:tallybound-device-server -v "$PWD/client/device":/p:ro \
   -v "$certs":/certs:ro dhi.io/node:26-dev node /p/proxy.mjs >/dev/null
 for _ in $(seq 60); do curl -s -m 2 --cacert "$(mkcert -CAROOT)/rootCA.pem" "$url/api/v1/health" >/dev/null && break; sleep 1; done
 
@@ -38,7 +38,7 @@ case "$mode" in
     bin/npm node device/pw/prepare.ts >/dev/null
     playwright=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' client/package.json)
     docker run --rm --add-host "$host:host-gateway" -v "$PWD":/repo -v "$(mkcert -CAROOT)":/ca:ro -w /repo/client \
-      -e IRONBANK_DEVICE_URL="$url" -e IWDP=http://host.docker.internal:9222 -e NODE_EXTRA_CA_CERTS=/ca/rootCA.pem \
+      -e TALLYBOUND_DEVICE_URL="$url" -e IWDP=http://host.docker.internal:9222 -e NODE_EXTRA_CA_CERTS=/ca/rootCA.pem \
       "mcr.microsoft.com/playwright:v$playwright-noble" npx playwright test -c device/pw/out/playwright.config.ts "$@" ;;
   *) echo "bin/device tests|browser|check"; exit 2 ;;
 esac

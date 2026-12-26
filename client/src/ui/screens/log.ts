@@ -11,7 +11,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, error, loadOnce, marked, screenState, sentence} from '../util.ts';
-import type {Result} from '../../ironbank.ts';
+import type {Result} from '../../tallybound.ts';
 import type {FieldsOut} from '../../engine.ts';
 import {monthName, monthStart} from '../../months.ts';
 import {loadStickers, sticker, type Stickers} from '../stickers.ts';
@@ -948,7 +948,7 @@ function describeEntry(
         ? `Correction, deleted by ${by}`
         : `Correction, by ${by}`) + dated;
   } else if (r.type === 'held') {
-    // The money that a long-term head had in an account before ironbank (6b).
+    // The money that a long-term head had in an account before tallybound (6b).
     // A user does not change it. A user only removes it and adds it again.
     out.title = `${name(s('account'))} holds ${money(n('amount'), heads.get(s('head') ?? ''))} for ${headName(s('head'))}`;
     out.meta = `Where it is held, ${r.action === 'delete' ? 'deleted' : 'added'} by ${by}`;
